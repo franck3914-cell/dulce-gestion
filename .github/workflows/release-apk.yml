@@ -56,19 +56,22 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Configure release keystore (if secrets are set)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Configure Android signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/dulce-gestion-release.keystore
-
-      - name: Build Android Release APK
-        env:
-          KEYSTORE_FILE: ${{ secrets.KEYSTORE_BASE64 != '' && 'dulce-gestion-release.keystore' || '' }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/dulce-gestion-release.keystore
+            printf "storeFile=dulce-gestion-release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
+            echo "Release keystore configured."
+          else
+            echo "No release keystore secret found; using debug signing."
+          fi
+
+      - name: Build Android Release APK
         run: |
           cd android
           chmod +x gradlew
