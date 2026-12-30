@@ -1,0 +1,12 @@
+{
+	"appId": "com.dulcegestion.app",
+	"appName": "Dulce Gestión",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#FFFDF9"
+	}
+}

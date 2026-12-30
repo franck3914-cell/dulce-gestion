@@ -1,0 +1,33 @@
+{
+  "name": "Dulce Gestión — Pastelería y Costos",
+  "short_name": "Dulce Gestión",
+  "description": "Gestión de insumos, recetas, costos, pedidos y finanzas para emprendimientos de pastelería.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFDF9",
+  "theme_color": "#F472B6",
+  "lang": "es-AR",
+  "categories": ["business", "finance", "food"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
