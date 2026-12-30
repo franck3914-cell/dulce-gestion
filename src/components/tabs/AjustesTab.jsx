@@ -9,11 +9,12 @@ import {
   Sparkles,
   CheckCircle2,
   RefreshCw,
-  Github,
-  ArrowUpCircle
+  ArrowUpCircle,
+  Sun,
+  Moon
 } from 'lucide-react';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { APP_VERSION, DEFAULT_GITHUB_REPO } from '../../config/appVersion';
+import { APP_VERSION } from '../../config/appVersion';
 import { estimateStorageUsageKB, validateBackupData } from '../../utils/storage';
 import { getTodayISO } from '../../utils/calculations';
 import { exportJsonBackupFile, isNativeAndroid } from '../../utils/updater';
@@ -38,16 +39,17 @@ export default function AjustesTab({
   const storageKB = estimateStorageUsageKB();
   const { ajustes } = db;
   const nativeAndroid = isNativeAndroid();
+  const isDark = ajustes.tema === 'dark';
 
   const handleExport = async () => {
     try {
       const payload = {
         ...db,
         exportedAt: new Date().toISOString(),
-        app: 'Dulce Gestión',
+        app: 'Sweet Memories',
         appVersion: APP_VERSION
       };
-      const fileName = `dulce-gestion-respaldo-${getTodayISO()}.json`;
+      const fileName = `sweet-memories-respaldo-${getTodayISO()}.json`;
       const res = await exportJsonBackupFile(fileName, JSON.stringify(payload, null, 2));
       showToast(
         res.mode === 'native-share'
@@ -84,48 +86,81 @@ export default function AjustesTab({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="font-display text-xl font-bold text-tinta">Ajustes y Respaldos</h1>
-        <p className="text-xs text-gray-500">Configurá tus valores sugeridos, actualizaciones y datos</p>
+        <h1 className="font-display text-xl font-bold text-tinta dark:text-gray-100">
+          Ajustes y Respaldos
+        </h1>
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          Apariencia, actualizaciones, porcentajes sugeridos y respaldos
+        </p>
       </div>
 
-      {/* Actualizaciones automáticas por GitHub */}
-      <section className="rounded-2xl border border-rosa-200/90 bg-gradient-to-br from-white via-rosa-50/40 to-amber-50/30 p-4 shadow-card">
+      {/* Apariencia: Modo Claro / Modo Oscuro */}
+      <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card dark:border-noche-border dark:bg-noche-card">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-rosa-100 text-rosa-500 dark:bg-rosa-500/20 dark:text-rosa-300">
+            {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-tinta dark:text-gray-100">Apariencia</h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              Elegí cómo querés ver la aplicación
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl border border-rose-100 bg-crema-soft p-1.5 dark:border-noche-border dark:bg-noche-bg">
+          <button
+            type="button"
+            onClick={() => onUpdateAjustes({ tema: 'light' })}
+            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition active:scale-[0.98] ${
+              !isDark
+                ? 'bg-white text-rosa-600 shadow-sm ring-1 ring-rosa-200'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <Sun className="h-4 w-4" />
+            Modo claro
+          </button>
+          <button
+            type="button"
+            onClick={() => onUpdateAjustes({ tema: 'dark' })}
+            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition active:scale-[0.98] ${
+              isDark
+                ? 'bg-noche-card text-rosa-300 shadow-sm ring-1 ring-rosa-400/40'
+                : 'text-gray-500 hover:text-tinta'
+            }`}
+          >
+            <Moon className="h-4 w-4" />
+            Modo oscuro
+          </button>
+        </div>
+      </section>
+
+      {/* Actualizaciones (repositorio oculto y fijo internamente) */}
+      <section className="rounded-2xl border border-rosa-200/90 bg-gradient-to-br from-white via-rosa-50/40 to-amber-50/30 p-4 shadow-card dark:border-noche-border dark:from-noche-card dark:via-noche-soft/60 dark:to-noche-card">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tinta text-white">
-              <Github className="h-4 w-4" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#5B2E7A] text-white dark:bg-rosa-500/25 dark:text-rosa-300">
+              <RefreshCw className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-tinta">Actualizaciones por GitHub</h2>
-              <p className="text-[11px] text-gray-500">
-                Versión instalada: <strong className="text-rosa-600">v{APP_VERSION}</strong> ·{' '}
+              <h2 className="text-sm font-bold text-tinta dark:text-gray-100">Actualizaciones</h2>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                Versión instalada: <strong className="text-rosa-600 dark:text-rosa-300">v{APP_VERSION}</strong> ·{' '}
                 {nativeAndroid ? 'Android APK' : 'Web / PWA'}
               </p>
             </div>
           </div>
 
           {updateInfo?.hasUpdate && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
               <ArrowUpCircle className="h-3.5 w-3.5" />
               v{updateInfo.latestVersion}
             </span>
           )}
         </div>
 
-        <div className="mt-3 space-y-2.5">
-          <div>
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-500">
-              Repositorio de GitHub (usuario/repo)
-            </label>
-            <input
-              type="text"
-              value={ajustes.githubRepo ?? DEFAULT_GITHUB_REPO}
-              onChange={(e) => onUpdateAjustes({ githubRepo: e.target.value })}
-              placeholder={DEFAULT_GITHUB_REPO}
-              className="w-full rounded-xl border border-rose-100 bg-white px-3 py-2 text-xs font-semibold text-tinta outline-none focus:border-rosa-400"
-            />
-          </div>
-
+        <div className="mt-3">
           {updateInfo?.hasUpdate ? (
             <button
               type="button"
@@ -140,24 +175,26 @@ export default function AjustesTab({
               type="button"
               disabled={checkingUpdate}
               onClick={() => onCheckUpdates(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-tinta px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-gray-800 active:scale-[0.98] disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-tinta px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-gray-800 active:scale-[0.98] disabled:opacity-60 dark:bg-rosa-500 dark:hover:bg-rosa-600"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-              {checkingUpdate ? 'Buscando en GitHub...' : 'Buscar actualizaciones ahora'}
+              <RefreshCw className={`h-4 w-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
+              {checkingUpdate ? 'Buscando actualizaciones...' : 'Buscar actualizaciones'}
             </button>
           )}
         </div>
       </section>
 
       {/* Emprendimiento y porcentajes sugeridos */}
-      <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card">
+      <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card dark:border-noche-border dark:bg-noche-card">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-rosa-100 text-rosa-500">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-rosa-100 text-rosa-500 dark:bg-rosa-500/20 dark:text-rosa-300">
             <SlidersHorizontal className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-tinta">Valores sugeridos para nuevas recetas</h2>
-            <p className="text-[11px] text-gray-500">
+            <h2 className="text-sm font-bold text-tinta dark:text-gray-100">
+              Valores sugeridos para nuevas recetas
+            </h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
               Siempre podrás modificarlos libremente en cada receta
             </p>
           </div>
@@ -165,21 +202,21 @@ export default function AjustesTab({
 
         <div className="mt-4 space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
               Nombre de tu pastelería (sale en WhatsApp)
             </label>
             <input
               type="text"
               value={ajustes.nombreEmprendimiento || ''}
               onChange={(e) => onUpdateAjustes({ nombreEmprendimiento: e.target.value })}
-              placeholder="Dulce Gestión"
-              className="w-full rounded-xl border border-rose-100 bg-crema px-3.5 py-2.5 text-sm font-semibold text-tinta outline-none focus:border-rosa-400"
+              placeholder="Sweet Memories"
+              className="w-full rounded-xl border border-rose-100 bg-crema px-3.5 py-2.5 text-sm font-semibold text-tinta outline-none focus:border-rosa-400 dark:border-noche-border dark:bg-noche-bg dark:text-gray-100"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-amber-700">
+              <label className="mb-1 block text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                 % Servicios
               </label>
               <div className="relative">
@@ -191,16 +228,16 @@ export default function AjustesTab({
                   onChange={(e) =>
                     onUpdateAjustes({ pctServiciosDefault: Math.max(0, Number(e.target.value) || 0) })
                   }
-                  className="w-full rounded-xl border border-amber-200 bg-amber-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-amber-400"
+                  className="w-full rounded-xl border border-amber-200 bg-amber-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-amber-400 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-gray-100"
                 />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-amber-600">
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-amber-600 dark:text-amber-400">
                   %
                 </span>
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-sky-700">
+              <label className="mb-1 block text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                 % Mano obra
               </label>
               <div className="relative">
@@ -214,16 +251,16 @@ export default function AjustesTab({
                       pctManoDeObraDefault: Math.max(0, Number(e.target.value) || 0)
                     })
                   }
-                  className="w-full rounded-xl border border-sky-200 bg-sky-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-sky-400"
+                  className="w-full rounded-xl border border-sky-200 bg-sky-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-sky-400 dark:border-sky-500/30 dark:bg-sky-950/30 dark:text-gray-100"
                 />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-sky-600">
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-sky-600 dark:text-sky-400">
                   %
                 </span>
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-emerald-700">
+              <label className="mb-1 block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                 % Ganancia
               </label>
               <div className="relative">
@@ -235,9 +272,9 @@ export default function AjustesTab({
                   onChange={(e) =>
                     onUpdateAjustes({ pctGananciaDefault: Math.max(0, Number(e.target.value) || 0) })
                   }
-                  className="w-full rounded-xl border border-emerald-200 bg-emerald-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-emerald-400"
+                  className="w-full rounded-xl border border-emerald-200 bg-emerald-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-emerald-400 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-gray-100"
                 />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-600">
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                   %
                 </span>
               </div>
@@ -247,35 +284,35 @@ export default function AjustesTab({
       </section>
 
       {/* Copias de seguridad */}
-      <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card">
+      <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card dark:border-noche-border dark:bg-noche-card">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300">
             <HardDrive className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-tinta">Copia de seguridad y datos</h2>
-            <p className="text-[11px] text-gray-500">
+            <h2 className="text-sm font-bold text-tinta dark:text-gray-100">Copia de seguridad y datos</h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
               Guardado automático en tu celular · Uso actual: <strong>{storageKB} KB</strong>
             </p>
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-4 gap-1.5 rounded-xl bg-crema-soft p-2.5 text-center text-[11px]">
+        <div className="mt-3 grid grid-cols-4 gap-1.5 rounded-xl bg-crema-soft p-2.5 text-center text-[11px] dark:bg-noche-bg">
           <div>
-            <p className="font-extrabold text-tinta">{db.insumos.length}</p>
-            <p className="text-gray-500">Insumos</p>
+            <p className="font-extrabold text-tinta dark:text-gray-100">{db.insumos.length}</p>
+            <p className="text-gray-500 dark:text-gray-400">Insumos</p>
           </div>
           <div>
-            <p className="font-extrabold text-tinta">{db.recetas.length}</p>
-            <p className="text-gray-500">Recetas</p>
+            <p className="font-extrabold text-tinta dark:text-gray-100">{db.recetas.length}</p>
+            <p className="text-gray-500 dark:text-gray-400">Recetas</p>
           </div>
           <div>
-            <p className="font-extrabold text-tinta">{db.pedidos.length}</p>
-            <p className="text-gray-500">Pedidos</p>
+            <p className="font-extrabold text-tinta dark:text-gray-100">{db.pedidos.length}</p>
+            <p className="text-gray-500 dark:text-gray-400">Pedidos</p>
           </div>
           <div>
-            <p className="font-extrabold text-tinta">{db.compras.length}</p>
-            <p className="text-gray-500">Compras</p>
+            <p className="font-extrabold text-tinta dark:text-gray-100">{db.compras.length}</p>
+            <p className="text-gray-500 dark:text-gray-400">Compras</p>
           </div>
         </div>
 
@@ -299,7 +336,7 @@ export default function AjustesTab({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-rosa-200 bg-rosa-50/70 px-4 py-3 text-sm font-bold text-rosa-600 transition hover:bg-rosa-100 active:scale-[0.98]"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-rosa-200 bg-rosa-50/70 px-4 py-3 text-sm font-bold text-rosa-600 transition hover:bg-rosa-100 active:scale-[0.98] dark:border-rosa-500/30 dark:bg-rosa-500/15 dark:text-rosa-300 dark:hover:bg-rosa-500/25"
           >
             <Upload className="h-4 w-4" />
             Importar respaldo (.json)
@@ -308,7 +345,7 @@ export default function AjustesTab({
           <button
             type="button"
             onClick={() => setRestoreConfirmOpen(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 active:scale-[0.98]"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs font-bold text-amber-800 transition hover:bg-amber-100 active:scale-[0.98] dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/60"
           >
             <RotateCcw className="h-4 w-4" />
             Restaurar catálogo inicial (73 insumos)
@@ -318,14 +355,16 @@ export default function AjustesTab({
 
       {/* Instalación PWA (solo si está en navegador web) */}
       {!nativeAndroid && (
-        <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card">
+        <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card dark:border-noche-border dark:bg-noche-card">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300">
               <Smartphone className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-tinta">Instalar en tu celular</h2>
-              <p className="text-[11px] text-gray-500">También podés instalarla como app Android APK o PWA</p>
+              <h2 className="text-sm font-bold text-tinta dark:text-gray-100">Instalar en tu celular</h2>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                También podés instalarla como app Android APK o PWA
+              </p>
             </div>
           </div>
 
@@ -333,23 +372,23 @@ export default function AjustesTab({
             <button
               type="button"
               onClick={onInstallPWA}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-tinta px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-gray-800 active:scale-[0.98]"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-tinta px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-gray-800 active:scale-[0.98] dark:bg-rosa-500"
             >
-              <Sparkles className="h-4 w-4 text-rosa-300" />
-              Instalar Dulce Gestión ahora
+              <Sparkles className="h-4 w-4 text-rosa-300 dark:text-white" />
+              Instalar Sweet Memories ahora
             </button>
           )}
 
-          <div className="mt-3 space-y-2 rounded-xl bg-crema-soft p-3 text-xs text-gray-600">
+          <div className="mt-3 space-y-2 rounded-xl bg-crema-soft p-3 text-xs text-gray-600 dark:bg-noche-bg dark:text-gray-300">
             <p className="flex items-start gap-1.5">
-              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rosa-500" />
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rosa-500 dark:text-rosa-300" />
               <span>
                 <strong>Android (Chrome):</strong> tocá el menú ⋮ arriba a la derecha y elegí{' '}
                 <em>&quot;Agregar a la pantalla principal&quot;</em>.
               </span>
             </p>
             <p className="flex items-start gap-1.5">
-              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rosa-500" />
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rosa-500 dark:text-rosa-300" />
               <span>
                 <strong>iPhone (Safari):</strong> tocá el botón <em>Compartir</em> abajo y luego{' '}
                 <em>&quot;Agregar a inicio&quot;</em>.

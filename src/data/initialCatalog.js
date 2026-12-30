@@ -84,10 +84,10 @@ export const ORDER_STATUSES = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  nombreEmprendimiento: 'Dulce Gestión',
+  nombreEmprendimiento: 'Sweet Memories',
   pctServiciosDefault: 15,
   pctManoDeObraDefault: 30,
   pctGananciaDefault: 50,
-  githubRepo: 'franck3914-cell/dulce-gestion',
+  tema: 'light',
   skippedUpdateVersion: ''
 };

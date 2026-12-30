@@ -46,7 +46,7 @@ export default function UpdateModal({ open, updateInfo, onClose, onSkipVersion, 
       open={open}
       onClose={downloading ? undefined : onClose}
       title="¡Nueva actualización disponible!"
-      subtitle={`Dulce Gestión v${updateInfo.currentVersion} → v${updateInfo.latestVersion}`}
+      subtitle={`Sweet Memories v${updateInfo.currentVersion} → v${updateInfo.latestVersion}`}
       footer={
         <div className="space-y-2">
           <button
@@ -58,14 +58,14 @@ export default function UpdateModal({ open, updateInfo, onClose, onSkipVersion, 
             {downloading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {progress > 0 ? `Descargando APK... ${progress}%` : 'Conectando con GitHub...'}
+                {progress > 0 ? `Descargando actualización... ${progress}%` : 'Descargando...'}
               </>
             ) : (
               <>
                 <Download className="h-4 w-4" />
                 {isNativeAndroid() && updateInfo.apkUrl
                   ? 'Descargar e instalar actualización'
-                  : 'Descargar nuevo APK'}
+                  : 'Descargar actualización'}
               </>
             )}
           </button>
@@ -75,14 +75,14 @@ export default function UpdateModal({ open, updateInfo, onClose, onSkipVersion, 
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+                className="flex-1 rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-noche-border dark:bg-noche-soft dark:text-gray-300 dark:hover:bg-noche-border"
               >
                 Más tarde
               </button>
               <button
                 type="button"
                 onClick={() => onSkipVersion?.(updateInfo.latestVersion)}
-                className="flex-1 rounded-xl border border-rose-100 bg-rose-50/60 py-2.5 text-xs font-semibold text-rosa-600 hover:bg-rose-100/70"
+                className="flex-1 rounded-xl border border-rose-100 bg-rose-50/60 py-2.5 text-xs font-semibold text-rosa-600 hover:bg-rose-100/70 dark:border-rosa-500/30 dark:bg-rosa-500/15 dark:text-rosa-300"
               >
                 Omitir v{updateInfo.latestVersion}
               </button>
@@ -93,46 +93,46 @@ export default function UpdateModal({ open, updateInfo, onClose, onSkipVersion, 
     >
       <div className="space-y-4">
         {/* Version badge card */}
-        <div className="flex items-center justify-between rounded-2xl border border-rosa-200 bg-gradient-to-br from-rosa-50 via-white to-amber-50/50 p-4">
+        <div className="flex items-center justify-between rounded-2xl border border-rosa-200 bg-gradient-to-br from-rosa-50 via-white to-amber-50/50 p-4 dark:border-noche-border dark:from-noche-card dark:via-noche-soft dark:to-noche-card">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rosa-400 text-white shadow-sm">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-extrabold text-tinta">
+              <p className="text-sm font-extrabold text-tinta dark:text-gray-100">
                 {updateInfo.title || `Versión v${updateInfo.latestVersion}`}
               </p>
-              <p className="text-xs text-gray-500">
-                {updateInfo.apkSizeMB ? `Archivo APK · ${updateInfo.apkSizeMB} MB` : 'Disponible en GitHub Releases'}
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {updateInfo.apkSizeMB ? `Paquete Android · ${updateInfo.apkSizeMB} MB` : 'Nueva versión lista'}
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-700">
+          <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
             v{updateInfo.latestVersion}
           </span>
         </div>
 
         {/* Barra de progreso en vivo */}
         {downloading && (
-          <div className="rounded-2xl border border-rosa-200 bg-white p-3.5">
-            <div className="flex items-center justify-between text-xs font-bold text-tinta">
+          <div className="rounded-2xl border border-rosa-200 bg-white p-3.5 dark:border-noche-border dark:bg-noche-card">
+            <div className="flex items-center justify-between text-xs font-bold text-tinta dark:text-gray-100">
               <span>Descargando nueva versión...</span>
-              <span className="tabular-nums text-rosa-600">{progress}%</span>
+              <span className="tabular-nums text-rosa-600 dark:text-rosa-300">{progress}%</span>
             </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-rosa-100">
+            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-rosa-100 dark:bg-noche-soft">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-rosa-400 to-rosa-500 transition-all duration-200"
                 style={{ width: `${Math.max(6, progress)}%` }}
               />
             </div>
-            <p className="mt-1.5 text-[11px] text-gray-500">
+            <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
               Al finalizar se abrirá el instalador de Android automáticamente.
             </p>
           </div>
         )}
 
         {errorMsg && (
-          <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+          <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p className="font-bold">{errorMsg}</p>
@@ -149,34 +149,23 @@ export default function UpdateModal({ open, updateInfo, onClose, onSkipVersion, 
         )}
 
         {/* Novedades */}
-        <div className="rounded-2xl border border-rose-100 bg-white p-3.5">
-          <p className="text-xs font-bold uppercase tracking-wide text-gray-400">
+        <div className="rounded-2xl border border-rose-100 bg-white p-3.5 dark:border-noche-border dark:bg-noche-card">
+          <p className="text-xs font-bold uppercase tracking-wide text-gray-400 dark:text-gray-400">
             Novedades de esta versión
           </p>
-          <div className="mt-2 whitespace-pre-line text-sm leading-relaxed text-gray-700">
-            {updateInfo.notes || 'Mejoras generales, correcciones y optimizaciones para Dulce Gestión.'}
+          <div className="mt-2 whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-gray-200">
+            {updateInfo.notes || 'Mejoras generales, correcciones y optimizaciones para Sweet Memories.'}
           </div>
         </div>
 
         {/* Tranquilidad sobre los datos */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs text-emerald-800">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>
             <strong>Tus datos están seguros:</strong> al instalar la actualización encima de la app
             actual, conservás todos tus insumos, recetas, pedidos y compras.
           </span>
         </div>
-
-        {updateInfo.releaseUrl && (
-          <button
-            type="button"
-            onClick={() => openExternalUrl(updateInfo.releaseUrl)}
-            className="flex w-full items-center justify-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-rosa-600"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Ver release en GitHub ({updateInfo.repo})
-          </button>
-        )}
       </div>
     </ModalSheet>
   );

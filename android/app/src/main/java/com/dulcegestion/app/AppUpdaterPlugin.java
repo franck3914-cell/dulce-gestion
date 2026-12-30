@@ -21,7 +21,7 @@ public class AppUpdaterPlugin extends Plugin {
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
         String downloadUrl = call.getString("url");
-        String fileName = call.getString("fileName", "DulceGestion-update.apk");
+        String fileName = call.getString("fileName", "SweetMemories-update.apk");
 
         if (downloadUrl == null || downloadUrl.trim().isEmpty()) {
             call.reject("URL de descarga inválida");
@@ -45,7 +45,7 @@ public class AppUpdaterPlugin extends Plugin {
                     connection.setInstanceFollowRedirects(false);
                     connection.setConnectTimeout(15000);
                     connection.setReadTimeout(30000);
-                    connection.setRequestProperty("User-Agent", "DulceGestion-Android");
+                    connection.setRequestProperty("User-Agent", "SweetMemories-Android");
                     connection.connect();
 
                     int code = connection.getResponseCode();
@@ -137,7 +137,7 @@ public class AppUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void shareJsonBackup(PluginCall call) {
-        String fileName = call.getString("fileName", "dulce-gestion-respaldo.json");
+        String fileName = call.getString("fileName", "sweet-memories-respaldo.json");
         String content = call.getString("content", "{}");
 
         try {
@@ -157,7 +157,7 @@ public class AppUpdaterPlugin extends Plugin {
             Intent shareIntent = new Intent(Intent.ACTION_SEND);
             shareIntent.setType("application/json");
             shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
-            shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Respaldo Dulce Gestión");
+            shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Respaldo Sweet Memories");
             shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
             Intent chooser = Intent.createChooser(shareIntent, "Guardar o compartir respaldo (.json)");

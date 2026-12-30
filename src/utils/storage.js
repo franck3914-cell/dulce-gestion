@@ -29,16 +29,20 @@ export function loadDatabase() {
       return initial;
     }
     const parsed = JSON.parse(raw);
+    const mergedAjustes = {
+      ...DEFAULT_SETTINGS,
+      ...(parsed.ajustes && typeof parsed.ajustes === 'object' ? parsed.ajustes : {})
+    };
+    if (mergedAjustes.nombreEmprendimiento === 'Dulce Gestión') {
+      mergedAjustes.nombreEmprendimiento = 'Sweet Memories';
+    }
     return {
       version: 1,
       insumos: Array.isArray(parsed.insumos) ? parsed.insumos : INITIAL_INSUMOS.map((i) => ({ ...i })),
       recetas: Array.isArray(parsed.recetas) ? parsed.recetas : [],
       pedidos: Array.isArray(parsed.pedidos) ? parsed.pedidos : [],
       compras: Array.isArray(parsed.compras) ? parsed.compras : [],
-      ajustes: {
-        ...DEFAULT_SETTINGS,
-        ...(parsed.ajustes && typeof parsed.ajustes === 'object' ? parsed.ajustes : {})
-      }
+      ajustes: mergedAjustes
     };
   } catch (err) {
     console.error('Error al leer localStorage:', err);

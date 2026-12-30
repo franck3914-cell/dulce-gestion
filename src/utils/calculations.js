@@ -241,7 +241,7 @@ export function isDateInPeriod(isoDate, period) {
 /**
  * Genera el mensaje formateado para copiar/enviar por WhatsApp.
  */
-export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Dulce Gestión') {
+export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Sweet Memories') {
   const totals = calculateOrderTotals(order);
   const lines = [
     `🧁 *${nombreEmprendimiento}*`,

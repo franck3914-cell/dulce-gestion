@@ -42,11 +42,8 @@ export function isNewerVersion(latest, current = APP_VERSION) {
 /**
  * Consulta la última release publicada en GitHub Releases.
  */
-export async function checkForGitHubUpdate(repo = DEFAULT_GITHUB_REPO, currentVersion = APP_VERSION) {
-  const cleanRepo = String(repo || DEFAULT_GITHUB_REPO).trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
-  if (!cleanRepo || !cleanRepo.includes('/')) {
-    throw new Error('El repositorio de GitHub debe tener el formato usuario/repositorio.');
-  }
+export async function checkForGitHubUpdate(currentVersion = APP_VERSION) {
+  const cleanRepo = DEFAULT_GITHUB_REPO;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -90,7 +87,7 @@ export async function checkForGitHubUpdate(repo = DEFAULT_GITHUB_REPO, currentVe
       publishedAt: release.published_at || null,
       releaseUrl: release.html_url || `https://github.com/${cleanRepo}/releases/latest`,
       apkUrl: apkAsset ? apkAsset.browser_download_url : null,
-      apkName: apkAsset ? apkAsset.name : `DulceGestion-v${latestVersion}.apk`,
+      apkName: apkAsset ? apkAsset.name : `SweetMemories-v${latestVersion}.apk`,
       apkSizeMB: apkAsset && apkAsset.size ? (apkAsset.size / (1024 * 1024)).toFixed(1) : null,
       repo: cleanRepo
     };
@@ -124,7 +121,7 @@ export async function downloadAndInstallApk({ apkUrl, releaseUrl, apkName, onPro
       }
       await AppUpdaterNative.downloadAndInstall({
         url: apkUrl,
-        fileName: apkName || 'DulceGestion-update.apk'
+        fileName: apkName || 'SweetMemories-update.apk'
       });
       return { mode: 'native' };
     } finally {

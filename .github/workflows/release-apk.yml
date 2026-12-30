@@ -76,18 +76,18 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease -PappVersionName=${{ steps.ver.outputs.version }}
-          cp app/build/outputs/apk/release/app-release.apk ../DulceGestion-v${{ steps.ver.outputs.version }}.apk
+          cp app/build/outputs/apk/release/app-release.apk ../SweetMemories-v${{ steps.ver.outputs.version }}.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DulceGestion-v${{ steps.ver.outputs.version }}
-          path: DulceGestion-v${{ steps.ver.outputs.version }}.apk
+          name: SweetMemories-v${{ steps.ver.outputs.version }}
+          path: SweetMemories-v${{ steps.ver.outputs.version }}.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: Dulce Gestión ${{ steps.ver.outputs.tag }}
+          name: Sweet Memories ${{ steps.ver.outputs.tag }}
           generate_release_notes: true
-          files: DulceGestion-v${{ steps.ver.outputs.version }}.apk
+          files: SweetMemories-v${{ steps.ver.outputs.version }}.apk

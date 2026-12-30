@@ -1,11 +1,22 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
         crema: '#FFFDF9',
         'crema-soft': '#FFF7F2',
+        noche: {
+          bg: '#17131B',
+          card: '#221C28',
+          soft: '#2B2332',
+          border: '#382E42'
+        },
+        ciruela: {
+          DEFAULT: '#5B2E7A',
+          light: '#E1C7C6'
+        },
         rosa: {
           50: '#FDF2F8',
           100: '#FCE7F3',

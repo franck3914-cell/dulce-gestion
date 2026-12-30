@@ -9,7 +9,9 @@ export default function Toast({ toast }) {
     <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4">
       <div
         className={`animate-slide-up flex max-w-[440px] items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ${
-          isError ? 'bg-rose-600 text-white' : 'bg-tinta text-white'
+          isError
+            ? 'bg-rose-600 text-white'
+            : 'bg-tinta text-white dark:border dark:border-noche-border dark:bg-noche-card dark:text-gray-100'
         }`}
       >
         {isError ? (

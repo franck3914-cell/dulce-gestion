@@ -1,6 +1,6 @@
 {
 	"appId": "com.dulcegestion.app",
-	"appName": "Dulce Gestión",
+	"appName": "Sweet Memories",
 	"webDir": "dist",
 	"server": {
 		"androidScheme": "https"

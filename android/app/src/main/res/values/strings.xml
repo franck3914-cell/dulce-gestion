@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Dulce Gestión</string>
-    <string name="title_activity_main">Dulce Gestión</string>
+    <string name="app_name">Sweet Memories</string>
+    <string name="title_activity_main">Sweet Memories</string>
     <string name="package_name">com.dulcegestion.app</string>
     <string name="custom_url_scheme">com.dulcegestion.app</string>
 </resources>

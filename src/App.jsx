@@ -5,11 +5,11 @@ import {
   Package,
   Receipt,
   Settings,
-  CakeSlice,
   WifiOff,
   ArrowUpCircle,
   X
 } from 'lucide-react';
+import sweetMemoriesLogo from './assets/sweet-memories-logo.png';
 import PedidosTab from './components/tabs/PedidosTab';
 import RecetasTab from './components/tabs/RecetasTab';
 import InsumosTab from './components/tabs/InsumosTab';
@@ -17,7 +17,7 @@ import ComprasTab from './components/tabs/ComprasTab';
 import AjustesTab from './components/tabs/AjustesTab';
 import Toast from './components/ui/Toast';
 import UpdateModal from './components/ui/UpdateModal';
-import { APP_VERSION, DEFAULT_GITHUB_REPO } from './config/appVersion';
+import { APP_VERSION } from './config/appVersion';
 import { INITIAL_INSUMOS } from './data/initialCatalog';
 import { loadDatabase, saveDatabase } from './utils/storage';
 import { checkForGitHubUpdate } from './utils/updater';
@@ -50,6 +50,16 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), 2800);
   }, []);
 
+  // Aplicar tema Claro / Oscuro en <html>
+  const isDark = db.ajustes.tema === 'dark';
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDark ? '#17131B' : '#5B2E7A');
+    }
+  }, [isDark]);
+
   // Persistencia automática en localStorage
   useEffect(() => {
     const res = saveDatabase(db);
@@ -58,7 +68,7 @@ export default function App() {
     }
   }, [db, showToast]);
 
-  // Verificación de actualizaciones desde GitHub Releases
+  // Verificación de actualizaciones (repositorio fijo internamente)
   const handleCheckUpdates = useCallback(
     async (manual = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -66,10 +76,9 @@ export default function App() {
         return;
       }
 
-      const repo = db.ajustes.githubRepo || DEFAULT_GITHUB_REPO;
       setCheckingUpdate(true);
       try {
-        const result = await checkForGitHubUpdate(repo, APP_VERSION);
+        const result = await checkForGitHubUpdate(APP_VERSION);
         setUpdateInfo(result);
 
         if (result.hasUpdate) {
@@ -80,21 +89,17 @@ export default function App() {
             showToast(`Nueva actualización v${result.latestVersion} disponible`);
           }
         } else if (manual) {
-          if (result.noReleasesYet) {
-            showToast(`Versión v${APP_VERSION} instalada (sin releases publicadas aún)`);
-          } else {
-            showToast(`¡Ya tenés la última versión (v${APP_VERSION})!`);
-          }
+          showToast(`¡Ya tenés la última versión (v${APP_VERSION})!`);
         }
       } catch (err) {
         if (manual) {
-          showToast(err?.message || 'No se pudo comprobar actualizaciones en GitHub', 'error');
+          showToast(err?.message || 'No se pudo comprobar si hay actualizaciones', 'error');
         }
       } finally {
         setCheckingUpdate(false);
       }
     },
-    [db.ajustes.githubRepo, db.ajustes.skippedUpdateVersion, showToast]
+    [db.ajustes.skippedUpdateVersion, showToast]
   );
 
   // Comprobación automática al abrir la app
@@ -118,7 +123,7 @@ export default function App() {
     };
     const onInstalled = () => {
       setInstallPromptEvent(null);
-      showToast('¡Dulce Gestión instalada en tu pantalla de inicio!');
+      showToast('¡Sweet Memories instalada en tu pantalla de inicio!');
     };
 
     window.addEventListener('online', onOnline);
@@ -267,19 +272,21 @@ export default function App() {
   );
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] w-full max-w-[480px] flex-col bg-crema shadow-[0_0_40px_rgba(31,41,55,0.08)]">
+    <div className="mx-auto flex min-h-[100dvh] w-full max-w-[480px] flex-col bg-crema shadow-[0_0_40px_rgba(31,41,55,0.08)] transition-colors duration-200 dark:bg-noche-bg dark:shadow-[0_0_50px_rgba(0,0,0,0.5)]">
       {/* Top Brand Header */}
-      <header className="sticky top-0 z-30 border-b border-rose-100/80 bg-crema/95 px-4 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-rose-100/80 bg-crema/95 px-4 py-3 backdrop-blur-md dark:border-noche-border dark:bg-noche-bg/95">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rosa-300 to-rosa-500 text-white shadow-sm">
-              <CakeSlice className="h-5 w-5" />
-            </div>
+            <img
+              src={sweetMemoriesLogo}
+              alt="Sweet Memories"
+              className="h-10 w-10 shrink-0 rounded-full border border-rose-200/80 object-cover shadow-sm dark:border-noche-border"
+            />
             <div className="min-w-0">
-              <p className="truncate font-display text-base font-bold leading-tight text-tinta">
-                {db.ajustes.nombreEmprendimiento || 'Dulce Gestión'}
+              <p className="truncate font-display text-base font-bold leading-tight text-tinta dark:text-gray-100">
+                {db.ajustes.nombreEmprendimiento || 'Sweet Memories'}
               </p>
-              <p className="text-[11px] font-medium text-rosa-500">
+              <p className="text-[11px] font-medium text-rosa-500 dark:text-rosa-300">
                 Pastelería · Pesos AR ($) · v{APP_VERSION}
               </p>
             </div>
@@ -287,7 +294,7 @@ export default function App() {
 
           <div className="flex items-center gap-1.5">
             {isOffline && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
                 <WifiOff className="h-3 w-3" />
                 Offline
               </span>
@@ -296,7 +303,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('insumos')}
-                className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 transition hover:bg-amber-100"
+                className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-900/30 dark:text-amber-300"
               >
                 {missingPricesCount} sin precio
               </button>
@@ -307,7 +314,7 @@ export default function App() {
 
       {/* Banner de actualización disponible */}
       {showUpdateBanner && (
-        <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-rosa-50/70 px-3.5 py-2.5 shadow-card">
+        <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-rosa-50/70 px-3.5 py-2.5 shadow-card dark:border-emerald-500/30 dark:from-emerald-950/60 dark:to-noche-card">
           <button
             type="button"
             onClick={() => setUpdateModalOpen(true)}
@@ -317,10 +324,10 @@ export default function App() {
               <ArrowUpCircle className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-xs font-extrabold text-tinta">
+              <p className="truncate text-xs font-extrabold text-tinta dark:text-gray-100">
                 Nueva versión v{updateInfo.latestVersion} disponible
               </p>
-              <p className="text-[11px] font-semibold text-emerald-700">
+              <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                 Tocá aquí para actualizar la app
               </p>
             </div>
@@ -329,7 +336,7 @@ export default function App() {
             type="button"
             onClick={() => setBannerDismissed(true)}
             aria-label="Cerrar aviso de actualización"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-white hover:text-gray-600"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-white hover:text-gray-600 dark:hover:bg-noche-soft dark:hover:text-gray-200"
           >
             <X className="h-4 w-4" />
           </button>
@@ -402,7 +409,7 @@ export default function App() {
       {/* Fixed Bottom Tab Bar */}
       <nav
         aria-label="Navegación principal"
-        className="safe-bottom fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 border-t border-rose-100 bg-white/95 px-2 pt-1.5 backdrop-blur-md shadow-[0_-4px_20px_rgba(31,41,55,0.05)]"
+        className="safe-bottom fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 border-t border-rose-100 bg-white/95 px-2 pt-1.5 backdrop-blur-md shadow-[0_-4px_20px_rgba(31,41,55,0.05)] dark:border-noche-border dark:bg-noche-card/95"
       >
         <div className="grid grid-cols-5 gap-1">
           {TABS.map((tab) => {
@@ -419,14 +426,16 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={`relative flex flex-col items-center justify-center rounded-2xl py-1.5 transition active:scale-95 ${
-                  active ? 'bg-rosa-100/80 text-rosa-600' : 'text-gray-400 hover:text-gray-600'
+                  active
+                    ? 'bg-rosa-100/80 text-rosa-600 dark:bg-rosa-500/20 dark:text-rosa-300'
+                    : 'text-gray-400 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-200'
                 }`}
               >
                 <div className="relative">
                   <Icon className={`h-5 w-5 ${active ? 'stroke-[2.4]' : 'stroke-[2]'}`} />
                   {showDot && (
                     <span
-                      className={`absolute -right-1 -top-0.5 h-2 w-2 rounded-full ring-2 ring-white ${
+                      className={`absolute -right-1 -top-0.5 h-2 w-2 rounded-full ring-2 ring-white dark:ring-noche-card ${
                         tab.id === 'ajustes'
                           ? 'bg-emerald-500'
                           : tab.id === 'insumos'

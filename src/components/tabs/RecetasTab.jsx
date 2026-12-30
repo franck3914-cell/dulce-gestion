@@ -209,7 +209,7 @@ export default function RecetasTab({
   const copyPriceTable = async () => {
     if (filtered.length === 0) return;
     const lines = [
-      `🧁 *${ajustes.nombreEmprendimiento || 'Dulce Gestión'} — Lista de Precios*`,
+      `🧁 *${ajustes.nombreEmprendimiento || 'Sweet Memories'} — Lista de Precios*`,
       ''
     ];
     for (const { recipe, calc } of filtered) {
