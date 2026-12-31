@@ -12,13 +12,15 @@ import {
   Share2,
   X,
   Check,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Sparkles
 } from 'lucide-react';
 import ModalSheet from '../ui/ModalSheet';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import EmptyState from '../ui/EmptyState';
 import { RECIPE_CATEGORIES } from '../../data/initialCatalog';
 import {
+  applyPriceRounding,
   calculateRecipeCost,
   formatARS,
   formatNumberAR,
@@ -26,6 +28,13 @@ import {
   getBaseUnitInfo
 } from '../../utils/calculations';
 import { generateId } from '../../utils/storage';
+
+function toInputNumber(val, decimals = 2) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || Math.abs(num) < 0.0001) return '0';
+  const rounded = Number(num.toFixed(decimals));
+  return String(rounded);
+}
 
 export default function RecetasTab({
   recetas,
@@ -44,6 +53,8 @@ export default function RecetasTab({
   const [insumoSearch, setInsumoSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
 
+  const roundingMode = ajustes.redondeoPrecios || 'nearest_100';
+
   const insumosMap = useMemo(() => {
     const map = new Map();
     for (const it of insumos) map.set(it.id, it);
@@ -53,9 +64,9 @@ export default function RecetasTab({
   const enrichedRecipes = useMemo(() => {
     return recetas.map((recipe) => ({
       recipe,
-      calc: calculateRecipeCost(recipe, insumosMap)
+      calc: calculateRecipeCost(recipe, insumosMap, roundingMode)
     }));
-  }, [recetas, insumosMap]);
+  }, [recetas, insumosMap, roundingMode]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -75,9 +86,15 @@ export default function RecetasTab({
       categoria: 'Tortas',
       rendimiento: '1',
       items: [],
+      serviciosModo: 'pct',
       pctServicios: String(ajustes.pctServiciosDefault ?? 15),
+      montoServicios: '0',
+      manoDeObraModo: 'pct',
       pctManoDeObra: String(ajustes.pctManoDeObraDefault ?? 30),
+      montoManoDeObra: '0',
+      gananciaModo: 'pct',
       pctGanancia: String(ajustes.pctGananciaDefault ?? 50),
+      montoGanancia: '0',
       usarPrecioManual: false,
       precioManual: ''
     });
@@ -86,6 +103,7 @@ export default function RecetasTab({
   };
 
   const openEditModal = (recipe) => {
+    const calc = calculateRecipeCost(recipe, insumosMap, roundingMode);
     setForm({
       id: recipe.id,
       nombre: recipe.nombre,
@@ -95,9 +113,15 @@ export default function RecetasTab({
         insumoId: it.insumoId,
         cantidad: String(it.cantidad)
       })),
-      pctServicios: String(recipe.pctServicios ?? 15),
-      pctManoDeObra: String(recipe.pctManoDeObra ?? 30),
-      pctGanancia: String(recipe.pctGanancia ?? 50),
+      serviciosModo: recipe.serviciosModo === 'monto' ? 'monto' : 'pct',
+      pctServicios: toInputNumber(recipe.serviciosModo === 'monto' ? calc.pctServicios : recipe.pctServicios ?? 15, 1),
+      montoServicios: toInputNumber(recipe.serviciosModo === 'monto' ? recipe.montoServicios : calc.servicios, 2),
+      manoDeObraModo: recipe.manoDeObraModo === 'monto' ? 'monto' : 'pct',
+      pctManoDeObra: toInputNumber(recipe.manoDeObraModo === 'monto' ? calc.pctManoDeObra : recipe.pctManoDeObra ?? 30, 1),
+      montoManoDeObra: toInputNumber(recipe.manoDeObraModo === 'monto' ? recipe.montoManoDeObra : calc.manoDeObra, 2),
+      gananciaModo: recipe.gananciaModo === 'monto' ? 'monto' : 'pct',
+      pctGanancia: toInputNumber(recipe.gananciaModo === 'monto' ? calc.pctGananciaEfectivo : recipe.pctGanancia ?? 50, 1),
+      montoGanancia: toInputNumber(recipe.gananciaModo === 'monto' ? recipe.montoGanancia : calc.gananciaNetaSinRedondeo, 2),
       usarPrecioManual: Boolean(recipe.usarPrecioManual),
       precioManual: recipe.precioManual ? String(recipe.precioManual) : ''
     });
@@ -163,19 +187,63 @@ export default function RecetasTab({
           insumoId: it.insumoId,
           cantidad: Number(it.cantidad) || 0
         })),
+        serviciosModo: form.serviciosModo,
         pctServicios: Number(form.pctServicios) || 0,
+        montoServicios: Number(form.montoServicios) || 0,
+        manoDeObraModo: form.manoDeObraModo,
         pctManoDeObra: Number(form.pctManoDeObra) || 0,
+        montoManoDeObra: Number(form.montoManoDeObra) || 0,
+        gananciaModo: form.gananciaModo,
         pctGanancia: Number(form.pctGanancia) || 0,
+        montoGanancia: Number(form.montoGanancia) || 0,
         usarPrecioManual: Boolean(form.usarPrecioManual),
         precioManual: Number(form.precioManual) || 0
       },
-      insumosMap
+      insumosMap,
+      roundingMode
     );
-  }, [form, insumosMap]);
+  }, [form, insumosMap, roundingMode]);
+
+  // Handlers bidireccionales (% <-> $)
+  const handleServiciosPctChange = (val) => {
+    setForm((f) => ({ ...f, serviciosModo: 'pct', pctServicios: val }));
+  };
+  const handleServiciosMontoChange = (val) => {
+    setForm((f) => ({ ...f, serviciosModo: 'monto', montoServicios: val }));
+  };
+
+  const handleManoObraPctChange = (val) => {
+    setForm((f) => ({ ...f, manoDeObraModo: 'pct', pctManoDeObra: val }));
+  };
+  const handleManoObraMontoChange = (val) => {
+    setForm((f) => ({ ...f, manoDeObraModo: 'monto', montoManoDeObra: val }));
+  };
+
+  const handleGananciaPctChange = (val) => {
+    setForm((f) => ({ ...f, usarPrecioManual: false, gananciaModo: 'pct', pctGanancia: val }));
+  };
+  const handleGananciaMontoChange = (val) => {
+    setForm((f) => ({ ...f, usarPrecioManual: false, gananciaModo: 'monto', montoGanancia: val }));
+  };
+
+  const handleQuickRoundPrice = () => {
+    if (!liveCalc) return;
+    const effectiveRule = roundingMode === 'exact' ? 'nearest_100' : roundingMode;
+    const baseValue = form.usarPrecioManual
+      ? Number(form.precioManual) || liveCalc.precioTotal
+      : liveCalc.precioSinRedondeo;
+    const rounded = applyPriceRounding(baseValue, effectiveRule);
+    setForm((f) => ({
+      ...f,
+      usarPrecioManual: true,
+      precioManual: String(rounded)
+    }));
+    showToast(`Precio redondeado a ${formatARS(rounded)}`);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form) return;
+    if (!form || !liveCalc) return;
     const nombre = form.nombre.trim();
     if (!nombre) {
       showToast('Ingresá un nombre para la receta', 'error');
@@ -194,9 +262,21 @@ export default function RecetasTab({
           cantidad: Math.max(0, Number(it.cantidad) || 0)
         }))
         .filter((it) => it.cantidad > 0),
-      pctServicios: Math.max(0, Number(form.pctServicios) || 0),
-      pctManoDeObra: Math.max(0, Number(form.pctManoDeObra) || 0),
-      pctGanancia: Math.max(0, Number(form.pctGanancia) || 0),
+      serviciosModo: form.serviciosModo,
+      pctServicios: Number(liveCalc.pctServicios.toFixed(2)),
+      montoServicios: Number(liveCalc.servicios.toFixed(2)),
+      manoDeObraModo: form.manoDeObraModo,
+      pctManoDeObra: Number(liveCalc.pctManoDeObra.toFixed(2)),
+      montoManoDeObra: Number(liveCalc.manoDeObra.toFixed(2)),
+      gananciaModo: form.gananciaModo,
+      pctGanancia:
+        form.gananciaModo === 'pct' && !form.usarPrecioManual
+          ? Math.max(0, Number(form.pctGanancia) || 0)
+          : Number(liveCalc.pctGananciaEfectivo.toFixed(2)),
+      montoGanancia:
+        form.gananciaModo === 'monto' && !form.usarPrecioManual
+          ? Math.max(0, Number(form.montoGanancia) || 0)
+          : Number(liveCalc.gananciaNeta.toFixed(2)),
       usarPrecioManual: Boolean(form.usarPrecioManual),
       precioManual: form.usarPrecioManual ? Math.max(0, Number(form.precioManual) || 0) : 0
     };
@@ -309,7 +389,7 @@ export default function RecetasTab({
           title={recetas.length === 0 ? 'Armá tu primera receta' : 'Sin recetas en esta categoría'}
           description={
             recetas.length === 0
-              ? 'Elegí tus insumos y packaging, definí tus porcentajes y calculá tu precio de venta al instante.'
+              ? 'Elegí tus ingredientes y packaging, definí porcentajes o montos en $ y calculá tu precio de venta al instante.'
               : 'Probá con otra categoría o creá una receta nueva.'
           }
           actionLabel="Crear receta"
@@ -395,7 +475,7 @@ export default function RecetasTab({
                   </div>
                   <h3 className="mt-1.5 text-base font-extrabold text-tinta">{recipe.nombre}</h3>
                   <p className="text-xs text-gray-400">
-                    {calc.items.length} {calc.items.length === 1 ? 'insumo' : 'insumos'}
+                    Ing: {formatARS(calc.costoIngredientes)} · Pack: {formatARS(calc.costoPackaging)}
                   </p>
                 </div>
 
@@ -414,12 +494,12 @@ export default function RecetasTab({
                 </div>
               </div>
 
-              {/* Desglose 4 columnas */}
+              {/* Desglose financiero */}
               <div className="mt-3 grid grid-cols-4 gap-1.5 rounded-xl bg-crema-soft p-2.5 text-center">
                 <div>
-                  <p className="text-[10px] font-semibold text-gray-500">Insumos</p>
+                  <p className="text-[10px] font-semibold text-gray-500">Base</p>
                   <p className="mt-0.5 text-xs font-bold tabular-nums text-tinta">
-                    {formatARS(calc.costoInsumos)}
+                    {formatARS(calc.costoBaseTotal)}
                   </p>
                 </div>
                 <div>
@@ -489,7 +569,7 @@ export default function RecetasTab({
         open={modalOpen && Boolean(form)}
         onClose={() => setModalOpen(false)}
         title={form?.id ? 'Editar receta' : 'Nueva receta / producto'}
-        subtitle="Costeo automático con porcentajes 100% personalizables"
+        subtitle="Editá libremente en % o en $ · Servicios se calcula solo sobre Ingredientes"
         footer={
           <div className="flex gap-2.5">
             <button
@@ -563,12 +643,12 @@ export default function RecetasTab({
 
             {/* Ingredientes y Packaging */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <label className="text-xs font-bold uppercase tracking-wide text-gray-500">
                   Ingredientes y Packaging
                 </label>
-                <span className="text-xs font-bold text-rosa-600">
-                  Subtotal: {formatARS(liveCalc.costoInsumos)}
+                <span className="text-[11px] font-bold text-rosa-600">
+                  Ing: {formatARS(liveCalc.costoIngredientes)} · Pack: {formatARS(liveCalc.costoPackaging)}
                 </span>
               </div>
 
@@ -599,7 +679,16 @@ export default function RecetasTab({
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold text-tinta">{ins.nombre}</p>
                             <p className="text-[11px] text-gray-500">
-                              {ins.categoria} · {formatUnitCost(ins)}
+                              <span
+                                className={`mr-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                  ins.categoria === 'Packaging'
+                                    ? 'bg-violet-100 text-violet-700'
+                                    : 'bg-rosa-100 text-rosa-600'
+                                }`}
+                              >
+                                {ins.categoria}
+                              </span>
+                              {formatUnitCost(ins)}
                               {ins.precio === 0 && (
                                 <span className="ml-1 font-bold text-amber-600">(Sin precio)</span>
                               )}
@@ -630,9 +719,16 @@ export default function RecetasTab({
                         className="flex items-center gap-2 rounded-xl border border-rose-100 bg-white p-2.5"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-tinta">
-                            {item.insumo ? item.insumo.nombre : 'Insumo eliminado'}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-tinta">
+                              {item.insumo ? item.insumo.nombre : 'Insumo eliminado'}
+                            </p>
+                            {item.isPackaging && (
+                              <span className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-[9px] font-bold text-violet-700">
+                                Pack
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-gray-500">
                             {item.missingPrice ? (
                               <span className="font-semibold text-amber-600">
@@ -674,85 +770,161 @@ export default function RecetasTab({
               )}
             </div>
 
-            {/* Porcentajes 100% editables */}
-            <div className="rounded-2xl border border-rose-100 bg-white p-3.5 shadow-card">
-              <div className="mb-3 flex items-center gap-1.5">
+            {/* Edición bidireccional (% o monto manual en $) */}
+            <div className="space-y-3 rounded-2xl border border-rose-100 bg-white p-3.5 shadow-card">
+              <div className="flex items-center gap-1.5">
                 <SlidersHorizontal className="h-4 w-4 text-rosa-500" />
                 <h3 className="text-xs font-bold uppercase tracking-wide text-tinta">
-                  Tus porcentajes (editables libremente)
+                  Servicios, Mano de Obra y Ganancia (% o $)
                 </h3>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-amber-700">
-                    % Servicios
-                  </label>
+              {/* Servicios (% sobre Ingredientes <-> $) */}
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-2.5">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-bold text-amber-800">Servicios / Variables</span>
+                  <span className="text-[10px] font-semibold text-amber-700">
+                    Solo sobre Ingredientes ({formatARS(liveCalc.costoIngredientes)})
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <div className="relative">
                     <input
                       type="number"
                       step="any"
                       min="0"
-                      value={form.pctServicios}
-                      onChange={(e) => setForm((f) => ({ ...f, pctServicios: e.target.value }))}
-                      className="w-full rounded-xl border border-amber-200 bg-amber-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-amber-400"
+                      aria-label="Porcentaje de Servicios"
+                      value={
+                        form.serviciosModo === 'pct'
+                          ? form.pctServicios
+                          : toInputNumber(liveCalc.pctServicios, 1)
+                      }
+                      onChange={(e) => handleServiciosPctChange(e.target.value)}
+                      className="w-full rounded-xl border border-amber-200 bg-white py-2 pl-3 pr-7 text-sm font-bold text-tinta outline-none focus:border-amber-400"
                     />
                     <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-amber-600">
                       %
                     </span>
                   </div>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-amber-600">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      aria-label="Monto en pesos de Servicios"
+                      value={
+                        form.serviciosModo === 'monto'
+                          ? form.montoServicios
+                          : toInputNumber(liveCalc.servicios, 2)
+                      }
+                      onChange={(e) => handleServiciosMontoChange(e.target.value)}
+                      className="w-full rounded-xl border border-amber-200 bg-white py-2 pl-6 pr-3 text-sm font-bold text-tinta outline-none focus:border-amber-400"
+                    />
+                  </div>
                 </div>
+              </div>
 
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-sky-700">
-                    % Mano obra
-                  </label>
+              {/* Mano de Obra (% <-> $) */}
+              <div className="rounded-xl border border-sky-200/80 bg-sky-50/40 p-2.5">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-bold text-sky-800">Mano de Obra</span>
+                  <span className="text-[10px] font-semibold text-sky-700">
+                    Porcentaje o monto fijo
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <div className="relative">
                     <input
                       type="number"
                       step="any"
                       min="0"
-                      value={form.pctManoDeObra}
-                      onChange={(e) => setForm((f) => ({ ...f, pctManoDeObra: e.target.value }))}
-                      className="w-full rounded-xl border border-sky-200 bg-sky-50/40 py-2 pl-2.5 pr-6 text-sm font-bold text-tinta outline-none focus:border-sky-400"
+                      aria-label="Porcentaje de Mano de Obra"
+                      value={
+                        form.manoDeObraModo === 'pct'
+                          ? form.pctManoDeObra
+                          : toInputNumber(liveCalc.pctManoDeObra, 1)
+                      }
+                      onChange={(e) => handleManoObraPctChange(e.target.value)}
+                      className="w-full rounded-xl border border-sky-200 bg-white py-2 pl-3 pr-7 text-sm font-bold text-tinta outline-none focus:border-sky-400"
                     />
                     <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-sky-600">
                       %
                     </span>
                   </div>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-sky-600">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      aria-label="Monto en pesos de Mano de Obra"
+                      value={
+                        form.manoDeObraModo === 'monto'
+                          ? form.montoManoDeObra
+                          : toInputNumber(liveCalc.manoDeObra, 2)
+                      }
+                      onChange={(e) => handleManoObraMontoChange(e.target.value)}
+                      className="w-full rounded-xl border border-sky-200 bg-white py-2 pl-6 pr-3 text-sm font-bold text-tinta outline-none focus:border-sky-400"
+                    />
+                  </div>
                 </div>
+              </div>
 
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-emerald-700">
-                    % Ganancia
-                  </label>
+              {/* Ganancia Neta (% <-> $) */}
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-2.5">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-800">Ganancia Neta</span>
+                  <span className="text-[10px] font-semibold text-emerald-700">
+                    {form.usarPrecioManual ? 'Recalculada por precio manual' : 'Porcentaje o monto fijo'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <div className="relative">
                     <input
                       type="number"
                       step="any"
                       min="0"
-                      disabled={form.usarPrecioManual}
+                      aria-label="Porcentaje de Ganancia Neta"
                       value={
-                        form.usarPrecioManual
-                          ? formatNumberAR(liveCalc.pctGananciaEfectivo, 1)
-                          : form.pctGanancia
+                        !form.usarPrecioManual && form.gananciaModo === 'pct'
+                          ? form.pctGanancia
+                          : toInputNumber(liveCalc.pctGananciaEfectivo, 1)
                       }
-                      onChange={(e) => setForm((f) => ({ ...f, pctGanancia: e.target.value }))}
-                      className={`w-full rounded-xl border py-2 pl-2.5 pr-6 text-sm font-bold outline-none ${
-                        form.usarPrecioManual
-                          ? 'border-gray-200 bg-gray-100 text-gray-500'
-                          : 'border-emerald-200 bg-emerald-50/40 text-tinta focus:border-emerald-400'
-                      }`}
+                      onChange={(e) => handleGananciaPctChange(e.target.value)}
+                      className="w-full rounded-xl border border-emerald-200 bg-white py-2 pl-3 pr-7 text-sm font-bold text-tinta outline-none focus:border-emerald-400"
                     />
                     <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-600">
                       %
                     </span>
                   </div>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-600">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      aria-label="Monto en pesos de Ganancia Neta"
+                      value={
+                        !form.usarPrecioManual && form.gananciaModo === 'monto'
+                          ? form.montoGanancia
+                          : toInputNumber(liveCalc.gananciaNeta, 2)
+                      }
+                      onChange={(e) => handleGananciaMontoChange(e.target.value)}
+                      className="w-full rounded-xl border border-emerald-200 bg-white py-2 pl-6 pr-3 text-sm font-bold text-tinta outline-none focus:border-emerald-400"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Opción Precio Final Manual */}
-              <div className="mt-3 border-t border-rose-50 pt-3">
+              {/* Opción Precio Final Manual + Botón Redondear */}
+              <div className="border-t border-rose-50 pt-3">
                 <button
                   type="button"
                   onClick={() =>
@@ -769,10 +941,10 @@ export default function RecetasTab({
                 >
                   <div>
                     <span className="text-xs font-bold text-tinta">
-                      Fijar precio final manual (opcional)
+                      Fijar Precio de Venta Total manual ($)
                     </span>
                     <p className="text-[11px] text-gray-500">
-                      Calculamos qué % real de ganancia te queda
+                      Recalcula la ganancia neta ($ y %) resultante
                     </p>
                   </div>
                   <span
@@ -791,8 +963,8 @@ export default function RecetasTab({
                 </button>
 
                 {form.usarPrecioManual && (
-                  <div className="mt-2.5">
-                    <div className="relative">
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <div className="relative flex-1">
                       <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
                         $
                       </span>
@@ -806,37 +978,72 @@ export default function RecetasTab({
                         className="w-full rounded-xl border border-rosa-300 bg-rosa-50/30 py-2.5 pl-8 pr-3 text-base font-extrabold text-tinta outline-none focus:border-rosa-500"
                       />
                     </div>
-                    {liveCalc.gananciaNeta < 0 && (
-                      <p className="mt-1.5 text-xs font-semibold text-rose-600">
-                        Atención: este precio está por debajo de tus costos + servicios + mano de obra.
-                      </p>
-                    )}
+                    <button
+                      type="button"
+                      onClick={handleQuickRoundPrice}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-rosa-100 px-3 py-2.5 text-xs font-bold text-rosa-600 transition hover:bg-rosa-200 active:scale-95"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Redondear
+                    </button>
                   </div>
+                )}
+
+                {liveCalc.gananciaNeta < 0 && (
+                  <p className="mt-1.5 text-xs font-semibold text-rose-600">
+                    Atención: este precio está por debajo de tus costos + servicios + mano de obra.
+                  </p>
                 )}
               </div>
             </div>
 
-            {/* Desglose financiero claro en pantalla */}
+            {/* Desglose financiero claro en pantalla (Ingredientes y Packaging separados) */}
             <div className="rounded-2xl border border-rosa-200 bg-gradient-to-br from-rosa-50 via-white to-amber-50/40 p-4 shadow-soft">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-rosa-600">
-                Desglose financiero de la receta
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-rosa-600">
+                  Desglose financiero de la receta
+                </p>
+                {!form.usarPrecioManual && (
+                  <button
+                    type="button"
+                    onClick={handleQuickRoundPrice}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-rosa-600 shadow-sm ring-1 ring-rosa-200 transition hover:bg-rosa-50 active:scale-95"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Redondear
+                  </button>
+                )}
+              </div>
 
               <div className="mt-2.5 space-y-1.5 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-600">Costo Insumos (reposición)</span>
+                  <span className="text-gray-600">1. Costo Ingredientes</span>
                   <span className="font-bold tabular-nums text-tinta">
-                    {formatARS(liveCalc.costoInsumos)}
+                    {formatARS(liveCalc.costoIngredientes)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600">2. Costo Packaging</span>
+                  <span className="font-bold tabular-nums text-tinta">
+                    {formatARS(liveCalc.costoPackaging)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-amber-700">
-                    Servicios ({formatNumberAR(liveCalc.pctServicios, 1)}%)
+                    Servicios ({formatNumberAR(liveCalc.pctServicios, 1)}% s/ Ing.)
                   </span>
                   <span className="font-bold tabular-nums text-amber-800">
                     {formatARS(liveCalc.servicios)}
                   </span>
                 </div>
+
+                <div className="flex items-center justify-between border-y border-rose-100 py-1.5 text-xs font-bold">
+                  <span className="text-gray-700">Costo Base Total (Ing. + Pack. + Serv.)</span>
+                  <span className="tabular-nums text-tinta">
+                    {formatARS(liveCalc.costoBaseTotal)}
+                  </span>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <span className="text-sky-700">
                     Mano de Obra ({formatNumberAR(liveCalc.pctManoDeObra, 1)}%)
@@ -865,6 +1072,11 @@ export default function RecetasTab({
                   <div className="text-2xl font-extrabold tabular-nums text-rosa-600">
                     {formatARS(liveCalc.precioTotal)}
                   </div>
+                  {Math.abs(liveCalc.ajusteRedondeo) >= 0.01 && !form.usarPrecioManual && (
+                    <p className="text-[10px] text-gray-500">
+                      Exacto: {formatARS(liveCalc.precioSinRedondeo)} (redondeado automáticamente)
+                    </p>
+                  )}
                 </div>
                 <div className="text-right">
                   <span className="text-xs font-semibold text-gray-500">

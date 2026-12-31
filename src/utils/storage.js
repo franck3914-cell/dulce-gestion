@@ -36,11 +36,21 @@ export function loadDatabase() {
     if (mergedAjustes.nombreEmprendimiento === 'Dulce Gestión') {
       mergedAjustes.nombreEmprendimiento = 'Sweet Memories';
     }
+    const normalizedPedidos = Array.isArray(parsed.pedidos)
+      ? parsed.pedidos.map((p) => {
+          const sena = Math.max(0, Number(p.sena) || 0);
+          let estado = p.estado || 'Pendiente';
+          if (estado === 'En preparación') {
+            estado = sena > 0 ? 'Señado' : 'Pendiente';
+          }
+          return { ...p, estado, sena };
+        })
+      : [];
     return {
       version: 1,
       insumos: Array.isArray(parsed.insumos) ? parsed.insumos : INITIAL_INSUMOS.map((i) => ({ ...i })),
       recetas: Array.isArray(parsed.recetas) ? parsed.recetas : [],
-      pedidos: Array.isArray(parsed.pedidos) ? parsed.pedidos : [],
+      pedidos: normalizedPedidos,
       compras: Array.isArray(parsed.compras) ? parsed.compras : [],
       ajustes: mergedAjustes
     };

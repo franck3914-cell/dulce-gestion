@@ -78,9 +78,32 @@ export const RECIPE_CATEGORIES = ['Tortas', 'Tartas', 'Bandejas/Box', 'Budines',
 
 export const ORDER_STATUSES = [
   { id: 'Pendiente', label: 'Pendiente', color: 'amber' },
-  { id: 'En preparación', label: 'En preparación', color: 'sky' },
-  { id: 'Entregado', label: 'Entregado', color: 'violet' },
-  { id: 'Pagado', label: 'Pagado', color: 'emerald' }
+  { id: 'Señado', label: 'Señado', color: 'sky' },
+  { id: 'Pagado', label: 'Pagado', color: 'emerald' },
+  { id: 'Entregado', label: 'Entregado', color: 'violet' }
+];
+
+export const ROUNDING_OPTIONS = [
+  {
+    id: 'nearest_100',
+    label: 'Al $100 más cercano',
+    description: 'Ej: $7.832 → $7.800 · $7.856 → $7.900'
+  },
+  {
+    id: 'ceil_100',
+    label: 'Siempre hacia arriba al $100',
+    description: 'Ej: $7.810 → $7.900'
+  },
+  {
+    id: 'floor_100',
+    label: 'Siempre hacia abajo al $100',
+    description: 'Ej: $7.890 → $7.800'
+  },
+  {
+    id: 'exact',
+    label: 'Sin redondeo (exacto con centavos)',
+    description: 'Ej: $7.832,50 → $7.832,50'
+  }
 ];
 
 export const DEFAULT_SETTINGS = {
@@ -88,6 +111,7 @@ export const DEFAULT_SETTINGS = {
   pctServiciosDefault: 15,
   pctManoDeObraDefault: 30,
   pctGananciaDefault: 50,
+  redondeoPrecios: 'nearest_100',
   tema: 'light',
   skippedUpdateVersion: ''
 };

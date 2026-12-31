@@ -13,7 +13,8 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
-  Search
+  Search,
+  Wallet
 } from 'lucide-react';
 import ModalSheet from '../ui/ModalSheet';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -40,9 +41,9 @@ const PERIODS = [
 
 const STATUS_BADGE_STYLES = {
   Pendiente: 'bg-amber-100 text-amber-800 border-amber-200',
-  'En preparación': 'bg-sky-100 text-sky-800 border-sky-200',
-  Entregado: 'bg-violet-100 text-violet-800 border-violet-200',
-  Pagado: 'bg-emerald-100 text-emerald-800 border-emerald-200'
+  Señado: 'bg-sky-100 text-sky-800 border-sky-200',
+  Pagado: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  Entregado: 'bg-violet-100 text-violet-800 border-violet-200'
 };
 
 export default function PedidosTab({
@@ -72,6 +73,8 @@ export default function PedidosTab({
   });
   const [deleteTarget, setDeleteTarget] = useState(null);
 
+  const roundingMode = ajustes.redondeoPrecios || 'nearest_100';
+
   const insumosMap = useMemo(() => {
     const map = new Map();
     for (const it of insumos) map.set(it.id, it);
@@ -81,9 +84,9 @@ export default function PedidosTab({
   const recipesWithCalc = useMemo(() => {
     return recetas.map((recipe) => ({
       recipe,
-      calc: calculateRecipeCost(recipe, insumosMap)
+      calc: calculateRecipeCost(recipe, insumosMap, roundingMode)
     }));
-  }, [recetas, insumosMap]);
+  }, [recetas, insumosMap, roundingMode]);
 
   // Pedidos dentro del período elegido
   const periodOrders = useMemo(() => {
@@ -92,17 +95,19 @@ export default function PedidosTab({
       .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.createdAt || 0) - (a.createdAt || 0));
   }, [pedidos, period]);
 
-  // Resumen financiero del período
+  // Resumen financiero del período incluyendo Saldos por cobrar ($)
   const summary = useMemo(() => {
     const acc = {
       totalVendido: 0,
+      saldosPorCobrar: 0,
       reposicion: 0,
       servicios: 0,
       manoDeObra: 0,
       gananciaNeta: 0,
       envios: 0,
       count: periodOrders.length,
-      pagados: 0
+      pagados: 0,
+      senados: 0
     };
     for (const order of periodOrders) {
       const t = calculateOrderTotals(order);
@@ -113,6 +118,10 @@ export default function PedidosTab({
       acc.gananciaNeta += t.gananciaNeta;
       acc.envios += t.envio;
       if (order.estado === 'Pagado') acc.pagados += 1;
+      if (order.estado === 'Señado') acc.senados += 1;
+      if (order.estado === 'Pendiente' || order.estado === 'Señado') {
+        acc.saldosPorCobrar += t.saldoPendiente;
+      }
     }
     return acc;
   }, [periodOrders]);
@@ -138,6 +147,7 @@ export default function PedidosTab({
       cliente: '',
       notas: '',
       estado: 'Pendiente',
+      sena: '',
       envio: '',
       items: [],
       createdAt: Date.now()
@@ -151,6 +161,7 @@ export default function PedidosTab({
   const openEditModal = (order) => {
     setForm({
       ...order,
+      sena: order.sena ? String(order.sena) : '',
       envio: order.envio ? String(order.envio) : '',
       items: (order.items || []).map((it) => ({ ...it }))
     });
@@ -212,7 +223,9 @@ export default function PedidosTab({
     const cantidad = Math.max(1, Number(manualDraft.cantidad) || 1);
     const precioUnitario = Number(manualDraft.precioUnitario);
     const costoInsumosUnitario =
-      manualDraft.costoInsumosUnitario === '' ? 0 : Math.max(0, Number(manualDraft.costoInsumosUnitario) || 0);
+      manualDraft.costoInsumosUnitario === ''
+        ? 0
+        : Math.max(0, Number(manualDraft.costoInsumosUnitario) || 0);
 
     if (!nombre) {
       showToast('Escribí el nombre del ítem manual', 'error');
@@ -264,6 +277,7 @@ export default function PedidosTab({
     if (!form) return null;
     return calculateOrderTotals({
       ...form,
+      sena: Number(form.sena) || 0,
       envio: Number(form.envio) || 0
     });
   }, [form]);
@@ -286,6 +300,7 @@ export default function PedidosTab({
       cliente: form.cliente.trim(),
       notas: (form.notas || '').trim(),
       estado: form.estado || 'Pendiente',
+      sena: Math.max(0, Number(form.sena) || 0),
       envio: Math.max(0, Number(form.envio) || 0),
       items: form.items,
       createdAt: form.createdAt || Date.now()
@@ -327,7 +342,7 @@ export default function PedidosTab({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-xl font-bold text-tinta">Pedidos y Ventas</h1>
-          <p className="text-xs text-gray-500">Tu cuaderno digital y caja separada</p>
+          <p className="text-xs text-gray-500">Tu cuaderno digital, señas y caja separada</p>
         </div>
         <button
           type="button"
@@ -375,14 +390,28 @@ export default function PedidosTab({
             </span>
             {summary.count > 0 && (
               <p className="mt-1 text-[11px] font-medium text-emerald-700">
-                {summary.pagados} {summary.pagados === 1 ? 'pagado' : 'pagados'}
+                {summary.pagados} pag. · {summary.senados} señ.
               </p>
             )}
           </div>
         </div>
 
+        {/* Indicador de Saldos por cobrar ($) */}
+        <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <Wallet className="h-4 w-4 text-amber-600" />
+            <div>
+              <p className="text-[11px] font-bold text-amber-800">Saldos por cobrar</p>
+              <p className="text-[10px] text-amber-700">Pedidos pendientes y señados</p>
+            </div>
+          </div>
+          <span className="text-base font-extrabold tabular-nums text-amber-800">
+            {formatARS(summary.saldosPorCobrar)}
+          </span>
+        </div>
+
         {/* Separación de dinero en 4 cajas */}
-        <div className="mt-3.5 grid grid-cols-2 gap-2">
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-rose-100 bg-white/90 p-2.5">
             <p className="text-[11px] font-semibold text-gray-500">1. Reposición / Insumos</p>
             <p className="mt-0.5 text-base font-extrabold tabular-nums text-tinta">
@@ -449,14 +478,10 @@ export default function PedidosTab({
       {visibleOrders.length === 0 ? (
         <EmptyState
           icon={ShoppingBag}
-          title={
-            pedidos.length === 0
-              ? 'Anotá tu primer pedido'
-              : 'Sin pedidos con este filtro'
-          }
+          title={pedidos.length === 0 ? 'Anotá tu primer pedido' : 'Sin pedidos con este filtro'}
           description={
             pedidos.length === 0
-              ? 'Reemplazá el cuaderno: cada venta separa automáticamente reposición, servicios, mano de obra y ganancia.'
+              ? 'Reemplazá el cuaderno: controlá señas, saldos pendientes y separación automática de ganancias.'
               : 'Probá cambiar el período o el estado seleccionado.'
           }
           actionLabel="Nuevo pedido"
@@ -530,8 +555,40 @@ export default function PedidosTab({
                   </p>
                 )}
 
-                {/* Total y toggle de desglose */}
-                <div className="mt-3 flex items-center justify-between border-t border-rose-50 pt-2.5">
+                {/* Resumen de cobro: Total, Seña abonada y Resta pagar / Saldo pendiente */}
+                <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-rose-100 bg-crema-soft p-2.5 text-center">
+                  <div>
+                    <p className="text-[10px] font-semibold text-gray-500">Total</p>
+                    <p className="mt-0.5 text-xs font-extrabold tabular-nums text-tinta">
+                      {formatARS(totals.total)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold text-sky-700">Seña abonada</p>
+                    <p className="mt-0.5 text-xs font-extrabold tabular-nums text-sky-800">
+                      {formatARS(totals.sena)}
+                    </p>
+                  </div>
+                  <div>
+                    <p
+                      className={`text-[10px] font-semibold ${
+                        totals.saldoPendiente === 0 ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      Resta pagar
+                    </p>
+                    <p
+                      className={`mt-0.5 text-xs font-extrabold tabular-nums ${
+                        totals.saldoPendiente === 0 ? 'text-emerald-700' : 'text-amber-800'
+                      }`}
+                    >
+                      {formatARS(totals.saldoPendiente)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Toggle de desglose financiero */}
+                <div className="mt-2.5 flex items-center justify-between pt-1">
                   <button
                     type="button"
                     onClick={() => toggleBreakdown(order.id)}
@@ -541,17 +598,14 @@ export default function PedidosTab({
                     Separación del dinero
                     {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
-                  <div className="text-right">
-                    <span className="text-[10px] font-semibold uppercase text-gray-400">Total </span>
-                    <span className="text-lg font-extrabold tabular-nums text-tinta">
-                      {formatARS(totals.total)}
-                    </span>
-                  </div>
+                  {order.estado === 'Pagado' && (
+                    <span className="text-[11px] font-bold text-emerald-700">Saldado ✓</span>
+                  )}
                 </div>
 
                 {/* Desglose automático de la venta */}
                 {isExpanded && (
-                  <div className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-xl bg-crema-soft p-2.5 text-xs">
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-xl bg-crema-soft p-2.5 text-xs">
                     <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5">
                       <span className="text-gray-500">Reposición</span>
                       <span className="font-bold tabular-nums text-tinta">
@@ -686,7 +740,7 @@ export default function PedidosTab({
             {/* Estado */}
             <div>
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                Estado
+                Estado del pedido
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 {ORDER_STATUSES.map((st) => (
@@ -892,14 +946,57 @@ export default function PedidosTab({
               </div>
             )}
 
-            {/* Envío y Notas */}
-            <div className="grid grid-cols-1 gap-3">
-              <div>
+            {/* Monto de Seña ($) y Costo de envío ($) */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div
+                className={`rounded-xl p-2.5 ${
+                  form.estado === 'Señado'
+                    ? 'border border-sky-200 bg-sky-50/50'
+                    : 'border border-rose-100 bg-white'
+                }`}
+              >
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <label className="text-xs font-bold uppercase tracking-wide text-sky-700">
+                    Monto de Seña ($)
+                  </label>
+                  {liveOrderTotals.total > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          sena: String(Math.round(liveOrderTotals.total / 2)),
+                          estado: f.estado === 'Pendiente' ? 'Señado' : f.estado
+                        }))
+                      }
+                      className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-200"
+                    >
+                      50%
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
+                    $
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={form.sena}
+                    onChange={(e) => setForm((f) => ({ ...f, sena: e.target.value }))}
+                    placeholder="0"
+                    className="w-full rounded-xl border border-sky-200 bg-white py-2 pl-7 pr-3 text-sm font-extrabold text-tinta outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-rose-100 bg-white p-2.5">
                 <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                  Costo de envío ($ opcional)
+                  Costo de envío ($ opc.)
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
                     $
                   </span>
                   <input
@@ -909,34 +1006,47 @@ export default function PedidosTab({
                     value={form.envio}
                     onChange={(e) => setForm((f) => ({ ...f, envio: e.target.value }))}
                     placeholder="0"
-                    className="w-full rounded-xl border border-rose-100 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-tinta outline-none focus:border-rosa-400"
+                    className="w-full rounded-xl border border-rose-100 bg-white py-2 pl-7 pr-3 text-sm font-bold text-tinta outline-none focus:border-rosa-400"
                   />
                 </div>
               </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                  Detalle / Notas
-                </label>
-                <textarea
-                  rows={2}
-                  value={form.notas}
-                  onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
-                  placeholder="Ej: Relleno dulce de leche y crema, dedicatoria Feliz Cumple..."
-                  className="w-full rounded-xl border border-rose-100 bg-white px-3.5 py-2.5 text-sm text-tinta outline-none focus:border-rosa-400"
-                />
-              </div>
             </div>
 
-            {/* Vista previa de separación de dinero */}
+            {/* Notas */}
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
+                Detalle / Notas
+              </label>
+              <textarea
+                rows={2}
+                value={form.notas}
+                onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
+                placeholder="Ej: Relleno dulce de leche y crema, dedicatoria Feliz Cumple..."
+                className="w-full rounded-xl border border-rose-100 bg-white px-3.5 py-2.5 text-sm text-tinta outline-none focus:border-rosa-400"
+              />
+            </div>
+
+            {/* Vista previa de Total, Seña, Saldo pendiente y separación de dinero */}
             <div className="rounded-2xl border border-rosa-200 bg-gradient-to-br from-rosa-50 via-white to-amber-50/40 p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wide text-rosa-600">
-                  Total del pedido
-                </span>
-                <span className="text-xl font-extrabold tabular-nums text-tinta">
-                  {formatARS(liveOrderTotals.total)}
-                </span>
+              <div className="grid grid-cols-3 gap-2 border-b border-rosa-200/70 pb-2.5 text-center">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-gray-500">Total</span>
+                  <div className="text-base font-extrabold tabular-nums text-tinta">
+                    {formatARS(liveOrderTotals.total)}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-sky-700">Seña</span>
+                  <div className="text-base font-extrabold tabular-nums text-sky-800">
+                    {formatARS(liveOrderTotals.sena)}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-amber-700">Resta pagar</span>
+                  <div className="text-base font-extrabold tabular-nums text-amber-800">
+                    {formatARS(liveOrderTotals.saldoPendiente)}
+                  </div>
+                </div>
               </div>
               <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-xs">
                 <div className="flex justify-between rounded-lg bg-white px-2.5 py-1.5">

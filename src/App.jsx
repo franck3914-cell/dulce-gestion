@@ -154,7 +154,7 @@ export default function App() {
   );
 
   const pendingOrdersCount = useMemo(
-    () => db.pedidos.filter((p) => p.estado === 'Pendiente' || p.estado === 'En preparación').length,
+    () => db.pedidos.filter((p) => p.estado === 'Pendiente' || p.estado === 'Señado').length,
     [db.pedidos]
   );
 

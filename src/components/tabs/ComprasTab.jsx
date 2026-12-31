@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Plus,
   Receipt,
@@ -39,7 +39,6 @@ export default function ComprasTab({ compras, onSaveCompra, onDeleteCompra, show
   const [compressing, setCompressing] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const fileInputRef = useRef(null);
 
   const sortedCompras = useMemo(() => {
     return [...compras].sort(
@@ -81,17 +80,19 @@ export default function ComprasTab({ compras, onSaveCompra, onDeleteCompra, show
 
   const handleImageSelect = async (e) => {
     const file = e.target.files?.[0];
+    // Limpiar el input para permitir volver a seleccionar el mismo archivo
+    e.target.value = '';
     if (!file) return;
+
     setCompressing(true);
     try {
       const { dataUrl, sizeKB } = await compressTicketImage(file, 600, 0.55);
       setForm((f) => ({ ...f, ticketFoto: dataUrl, ticketKB: sizeKB }));
-      showToast(`Ticket comprimido (${sizeKB} KB)`);
+      showToast(`Foto de ticket guardada (${sizeKB} KB)`);
     } catch {
-      showToast('No se pudo procesar la foto del ticket', 'error');
+      showToast('No se pudo procesar la imagen del ticket', 'error');
     } finally {
       setCompressing(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -353,39 +354,40 @@ export default function ComprasTab({ compras, onSaveCompra, onDeleteCompra, show
             />
           </div>
 
-          {/* Foto opcional del ticket */}
+          {/* Foto opcional del ticket (cámara + galería con labels nativos compatibles con Android/iOS) */}
           <div>
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">
               Foto del ticket (opcional)
             </label>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleImageSelect}
-              className="hidden"
-            />
-
             {form.ticketFoto ? (
-              <div className="space-y-2 rounded-2xl border border-rosa-200 bg-white p-3">
+              <div className="space-y-2.5 rounded-2xl border border-rosa-200 bg-white p-3">
                 <img
                   src={form.ticketFoto}
                   alt="Vista previa del ticket"
-                  className="max-h-56 w-full rounded-xl object-contain bg-gray-50"
+                  onClick={() =>
+                    setLightboxImage({
+                      src: form.ticketFoto,
+                      title: form.comercio || 'Vista previa del ticket'
+                    })
+                  }
+                  className="max-h-56 w-full cursor-pointer rounded-xl bg-gray-50 object-contain"
                 />
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-gray-500">
-                    Comprimida a máx. 600px · <strong>{form.ticketKB} KB</strong>
+                    Comprimida (máx. 600px) · <strong>{form.ticketKB} KB</strong>
                   </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="font-bold text-rosa-600"
-                    >
-                      Cambiar
-                    </button>
+                  <div className="flex items-center gap-3">
+                    <label className="cursor-pointer font-bold text-rosa-600">
+                      Cambiar foto
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={compressing}
+                        onChange={handleImageSelect}
+                        className="sr-only"
+                      />
+                    </label>
                     <button
                       type="button"
                       onClick={() => setForm((f) => ({ ...f, ticketFoto: null, ticketKB: 0 }))}
@@ -397,22 +399,55 @@ export default function ComprasTab({ compras, onSaveCompra, onDeleteCompra, show
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                disabled={compressing}
-                onClick={() => fileInputRef.current?.click()}
-                className="flex w-full flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-rosa-300 bg-rosa-50/40 px-4 py-6 text-center transition hover:bg-rosa-50"
-              >
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rosa-100 text-rosa-500">
-                  {compressing ? <ImageIcon className="h-5 w-5 animate-pulse" /> : <Camera className="h-5 w-5" />}
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label
+                    className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-rosa-300 bg-rosa-50/40 px-3 py-4 text-center transition hover:bg-rosa-50 active:scale-[0.98] ${
+                      compressing ? 'pointer-events-none opacity-60' : ''
+                    }`}
+                  >
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rosa-100 text-rosa-500">
+                      <Camera className="h-5 w-5" />
+                    </div>
+                    <span className="text-xs font-bold text-tinta">
+                      {compressing ? 'Procesando...' : 'Sacar foto'}
+                    </span>
+                    <span className="text-[10px] text-gray-500">Cámara del celular</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={compressing}
+                      onChange={handleImageSelect}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  <label
+                    className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-rosa-300 bg-rosa-50/40 px-3 py-4 text-center transition hover:bg-rosa-50 active:scale-[0.98] ${
+                      compressing ? 'pointer-events-none opacity-60' : ''
+                    }`}
+                  >
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rosa-100 text-rosa-500">
+                      <ImageIcon className="h-5 w-5" />
+                    </div>
+                    <span className="text-xs font-bold text-tinta">
+                      {compressing ? 'Procesando...' : 'Galería'}
+                    </span>
+                    <span className="text-[10px] text-gray-500">Elegir imagen</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={compressing}
+                      onChange={handleImageSelect}
+                      className="sr-only"
+                    />
+                  </label>
                 </div>
-                <span className="text-sm font-bold text-tinta">
-                  {compressing ? 'Comprimiendo foto...' : 'Sacar foto o elegir de galería'}
-                </span>
-                <span className="text-[11px] text-gray-500">
-                  Se comprime automáticamente (máx. 600px) para ahorrar espacio
-                </span>
-              </button>
+                <p className="text-center text-[11px] text-gray-400">
+                  Se comprime automáticamente en tu celular (máx. 600px, JPEG) sin usar nube externa.
+                </p>
+              </div>
             )}
           </div>
         </form>

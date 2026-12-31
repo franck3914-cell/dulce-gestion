@@ -1,4 +1,4 @@
-// Utilidades de formato argentino (ARS), cálculos de insumos, recetas, pedidos y compresión de tickets
+// Utilidades de formato argentino (ARS), cálculos de insumos, recetas, redondeo, pedidos y compresión de tickets
 
 export function formatARS(value, options = {}) {
   const num = Number(value);
@@ -23,6 +23,29 @@ export function formatNumberAR(value, maxDecimals = 2) {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxDecimals
   }).format(num);
+}
+
+/**
+ * Redondeo configurable de precios:
+ * - 'nearest_100': al $100 más cercano (Math.round(v / 100) * 100)
+ * - 'ceil_100': siempre hacia arriba al $100 (Math.ceil(v / 100) * 100)
+ * - 'floor_100': siempre hacia abajo al $100 (Math.floor(v / 100) * 100)
+ * - 'exact': sin redondeo
+ */
+export function applyPriceRounding(value, mode = 'nearest_100') {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  switch (mode) {
+    case 'ceil_100':
+      return Math.ceil(num / 100) * 100;
+    case 'floor_100':
+      return Math.floor(num / 100) * 100;
+    case 'exact':
+      return num;
+    case 'nearest_100':
+    default:
+      return Math.round(num / 100) * 100;
+  }
 }
 
 /**
@@ -71,21 +94,30 @@ export function formatUnitCost(insumo) {
 }
 
 /**
- * Calcula todos los valores financieros de una receta usando los precios actuales de insumos.
- * Soporta porcentajes 100% editables y modo opcional de precio final manual.
+ * Calcula todos los valores financieros de una receta usando los precios actuales de insumos:
+ * - Separa Costo Ingredientes y Costo Packaging
+ * - Servicios (%) se calcula EXCLUSIVAMENTE sobre Costo Ingredientes (sin Packaging)
+ * - Costo Base Total = Costo Ingredientes + Costo Packaging + Servicios
+ * - Soporta edición bidireccional (% o monto manual en $) en Servicios, Mano de Obra y Ganancia Neta
+ * - Soporta Precio Final manual (recalculando Ganancia Neta $ y %)
+ * - Aplica redondeo configurable al Precio de Venta Total
  */
-export function calculateRecipeCost(recipe, insumosMap) {
+export function calculateRecipeCost(recipe, insumosMap, roundingMode = 'nearest_100') {
   const rendimiento = Math.max(1, Number(recipe.rendimiento) || 1);
   const items = (recipe.items || []).map((item) => {
     const insumo = insumosMap.get(item.insumoId);
     const qty = Number(item.cantidad) || 0;
     const unitCost = insumo ? getUnitCost(insumo) : 0;
-    const baseInfo = insumo ? getBaseUnitInfo(insumo.unidad, insumo.cantidad) : { baseUnit: 'gr', shortLabel: 'gr' };
+    const baseInfo = insumo
+      ? getBaseUnitInfo(insumo.unidad, insumo.cantidad)
+      : { baseUnit: 'gr', shortLabel: 'gr' };
     const subtotal = unitCost * qty;
     const missingPrice = !insumo || (Number(insumo.precio) || 0) <= 0;
+    const isPackaging = insumo?.categoria === 'Packaging';
     return {
       ...item,
       insumo,
+      isPackaging,
       unidadUso: baseInfo.baseUnit,
       shortLabel: baseInfo.shortLabel,
       unitCost,
@@ -94,47 +126,92 @@ export function calculateRecipeCost(recipe, insumosMap) {
     };
   });
 
-  const costoInsumos = items.reduce((acc, it) => acc + it.subtotal, 0);
+  const costoIngredientes = items
+    .filter((it) => !it.isPackaging)
+    .reduce((acc, it) => acc + it.subtotal, 0);
+  const costoPackaging = items
+    .filter((it) => it.isPackaging)
+    .reduce((acc, it) => acc + it.subtotal, 0);
+  const costoInsumos = costoIngredientes + costoPackaging;
   const hasMissingPrices = items.some((it) => it.missingPrice);
 
-  const pctServicios = Math.max(0, Number(recipe.pctServicios) || 0);
-  const pctManoDeObra = Math.max(0, Number(recipe.pctManoDeObra) || 0);
-
-  const servicios = costoInsumos * (pctServicios / 100);
-  const manoDeObra = costoInsumos * (pctManoDeObra / 100);
-
-  const useManualPrice = Boolean(recipe.usarPrecioManual) && Number(recipe.precioManual) > 0;
-  let gananciaNeta = 0;
-  let pctGananciaEfectivo = Number(recipe.pctGanancia) || 0;
-  let precioTotal = 0;
-
-  if (useManualPrice) {
-    precioTotal = Number(recipe.precioManual) || 0;
-    gananciaNeta = precioTotal - costoInsumos - servicios - manoDeObra;
-    pctGananciaEfectivo = costoInsumos > 0 ? (gananciaNeta / costoInsumos) * 100 : 0;
+  // 1. Servicios (base: EXCLUSIVAMENTE Costo Ingredientes)
+  let servicios = 0;
+  let pctServiciosEfectivo = 0;
+  if (recipe.serviciosModo === 'monto') {
+    servicios = Math.max(0, Number(recipe.montoServicios) || 0);
+    pctServiciosEfectivo = costoIngredientes > 0 ? (servicios / costoIngredientes) * 100 : 0;
   } else {
-    pctGananciaEfectivo = Math.max(0, Number(recipe.pctGanancia) || 0);
-    gananciaNeta = costoInsumos * (pctGananciaEfectivo / 100);
-    precioTotal = costoInsumos + servicios + manoDeObra + gananciaNeta;
+    pctServiciosEfectivo = Math.max(0, Number(recipe.pctServicios) || 0);
+    servicios = costoIngredientes * (pctServiciosEfectivo / 100);
   }
 
+  // Costo Base Total = Ingredientes + Packaging + Servicios
+  const costoBaseTotal = costoIngredientes + costoPackaging + servicios;
+
+  // 2. Mano de Obra (base: Costo Insumos)
+  let manoDeObra = 0;
+  let pctManoDeObraEfectivo = 0;
+  if (recipe.manoDeObraModo === 'monto') {
+    manoDeObra = Math.max(0, Number(recipe.montoManoDeObra) || 0);
+    pctManoDeObraEfectivo = costoInsumos > 0 ? (manoDeObra / costoInsumos) * 100 : 0;
+  } else {
+    pctManoDeObraEfectivo = Math.max(0, Number(recipe.pctManoDeObra) || 0);
+    manoDeObra = costoInsumos * (pctManoDeObraEfectivo / 100);
+  }
+
+  // 3. Ganancia Neta y Precio Final
+  const useManualPrice = Boolean(recipe.usarPrecioManual) && Number(recipe.precioManual) > 0;
+  let gananciaNetaSinRedondeo = 0;
+  let precioSinRedondeo = 0;
+  let precioTotal = 0;
+  let gananciaNeta = 0;
+  let pctGananciaEfectivo = 0;
+
+  if (useManualPrice) {
+    precioSinRedondeo = Number(recipe.precioManual) || 0;
+    precioTotal = precioSinRedondeo;
+    gananciaNeta = precioTotal - costoIngredientes - costoPackaging - servicios - manoDeObra;
+    gananciaNetaSinRedondeo = gananciaNeta;
+    pctGananciaEfectivo = costoInsumos > 0 ? (gananciaNeta / costoInsumos) * 100 : 0;
+  } else {
+    if (recipe.gananciaModo === 'monto') {
+      gananciaNetaSinRedondeo = Math.max(0, Number(recipe.montoGanancia) || 0);
+    } else {
+      const pctGan = Math.max(0, Number(recipe.pctGanancia) || 0);
+      gananciaNetaSinRedondeo = costoInsumos * (pctGan / 100);
+    }
+
+    precioSinRedondeo = costoBaseTotal + manoDeObra + gananciaNetaSinRedondeo;
+    precioTotal = applyPriceRounding(precioSinRedondeo, roundingMode);
+    // Ajustamos la ganancia neta con la diferencia del redondeo para que el desglose cierre 100% con el precio cobrado
+    gananciaNeta = precioTotal - costoIngredientes - costoPackaging - servicios - manoDeObra;
+    pctGananciaEfectivo = costoInsumos > 0 ? (gananciaNeta / costoInsumos) * 100 : 0;
+  }
+
+  const ajusteRedondeo = precioTotal - precioSinRedondeo;
   const precioUnitario = precioTotal / rendimiento;
 
   return {
     items,
     rendimiento,
+    costoIngredientes,
+    costoPackaging,
     costoInsumos,
     servicios,
+    costoBaseTotal,
     manoDeObra,
     gananciaNeta,
-    pctServicios,
-    pctManoDeObra,
+    gananciaNetaSinRedondeo,
+    pctServicios: pctServiciosEfectivo,
+    pctManoDeObra: pctManoDeObraEfectivo,
     pctGananciaEfectivo,
+    precioSinRedondeo,
+    ajusteRedondeo,
     precioTotal,
     precioUnitario,
     useManualPrice,
     hasMissingPrices,
-    // Desglose unitario (por unidad/porción del rendimiento)
     unitario: {
       costoInsumos: costoInsumos / rendimiento,
       servicios: servicios / rendimiento,
@@ -146,7 +223,7 @@ export function calculateRecipeCost(recipe, insumosMap) {
 }
 
 /**
- * Calcula los totales de un pedido a partir de su snapshot guardado.
+ * Calcula los totales financieros de un pedido, incluyendo Seña y Saldo Pendiente.
  */
 export function calculateOrderTotals(order) {
   const items = order.items || [];
@@ -177,11 +254,15 @@ export function calculateOrderTotals(order) {
 
   const envio = Math.max(0, Number(order.envio) || 0);
   const total = subtotalProductos + envio;
+  const sena = Math.max(0, Number(order.sena) || 0);
+  const saldoPendiente = order.estado === 'Pagado' ? 0 : Math.max(0, total - sena);
 
   return {
     subtotalProductos,
     envio,
     total,
+    sena,
+    saldoPendiente,
     reposicion,
     servicios,
     manoDeObra,
@@ -224,7 +305,7 @@ export function isDateInPeriod(isoDate, period) {
     return target.getTime() === todayStart.getTime();
   }
   if (period === 'semana') {
-    const dayOfWeek = todayStart.getDay(); // 0 domingo .. 6 sábado
+    const dayOfWeek = todayStart.getDay();
     const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
     const monday = new Date(todayStart);
     monday.setDate(todayStart.getDate() - diffToMonday);
@@ -239,7 +320,7 @@ export function isDateInPeriod(isoDate, period) {
 }
 
 /**
- * Genera el mensaje formateado para copiar/enviar por WhatsApp.
+ * Genera el mensaje formateado para copiar/enviar por WhatsApp con Total, Seña y Saldo Pendiente.
  */
 export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Sweet Memories') {
   const totals = calculateOrderTotals(order);
@@ -262,7 +343,19 @@ export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Sweet Memo
   }
 
   lines.push('');
-  lines.push(`💰 *Total: ${formatARS(totals.total)}*`);
+  lines.push(`💰 *Total del pedido: ${formatARS(totals.total)}*`);
+
+  if (order.estado === 'Pagado') {
+    if (totals.sena > 0) {
+      lines.push(`💵 Seña abonada: ${formatARS(totals.sena)}`);
+    }
+    lines.push(`✅ *Estado: Pagado (Saldo pendiente: $0)*`);
+  } else if (totals.sena > 0 || order.estado === 'Señado') {
+    lines.push(`💵 Seña abonada: ${formatARS(totals.sena)}`);
+    lines.push(`🧾 *Resta pagar / Saldo pendiente: ${formatARS(totals.saldoPendiente)}*`);
+  } else {
+    lines.push(`🧾 *Saldo pendiente: ${formatARS(totals.saldoPendiente)}*`);
+  }
 
   if (order.notas && order.notas.trim()) {
     lines.push(`📝 Notas: ${order.notas.trim()}`);
@@ -275,20 +368,22 @@ export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Sweet Memo
 }
 
 /**
- * Comprime una imagen en el navegador usando <canvas> (máx 600px de ancho, JPEG calidad 0.55)
- * para ahorrar espacio en localStorage.
+ * Comprime una imagen en el cliente usando <canvas> HTML5 (máx 600px de ancho, JPEG calidad 0.55)
+ * para guardarla liviana en base64 dentro de localStorage.
+ * Usa createObjectURL con fallback a FileReader para soportar fotos de alta resolución en Android/iOS.
  */
 export function compressTicketImage(file, maxWidth = 600, quality = 0.55) {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Archivo de imagen inválido'));
-      img.onload = () => {
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const width = Math.round(img.width * scale);
-        const height = Math.round(img.height * scale);
+    const compressLoadedImage = (img, cleanup) => {
+      try {
+        const naturalW = img.naturalWidth || img.width;
+        const naturalH = img.naturalHeight || img.height;
+        if (!naturalW || !naturalH) {
+          throw new Error('No se pudieron leer las dimensiones de la imagen');
+        }
+        const scale = naturalW > maxWidth ? maxWidth / naturalW : 1;
+        const width = Math.max(1, Math.round(naturalW * scale));
+        const height = Math.max(1, Math.round(naturalH * scale));
 
         const canvas = document.createElement('canvas');
         canvas.width = width;
@@ -299,11 +394,38 @@ export function compressTicketImage(file, maxWidth = 600, quality = 0.55) {
         ctx.drawImage(img, 0, 0, width, height);
 
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        const approxKB = Math.round((dataUrl.length * 3) / 4 / 1024);
+        const approxKB = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+        cleanup?.();
         resolve({ dataUrl, sizeKB: approxKB, width, height });
-      };
-      img.src = e.target.result;
+      } catch (err) {
+        cleanup?.();
+        reject(err);
+      }
     };
-    reader.readAsDataURL(file);
+
+    const loadViaFileReader = () => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('No se pudo leer la imagen seleccionada'));
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Formato de imagen no compatible'));
+        img.onload = () => compressLoadedImage(img);
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => compressLoadedImage(img, () => URL.revokeObjectURL(objectUrl));
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        loadViaFileReader();
+      };
+      img.src = objectUrl;
+    } else {
+      loadViaFileReader();
+    }
   });
 }

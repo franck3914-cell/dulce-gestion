@@ -11,10 +11,12 @@ import {
   RefreshCw,
   ArrowUpCircle,
   Sun,
-  Moon
+  Moon,
+  Calculator
 } from 'lucide-react';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { APP_VERSION } from '../../config/appVersion';
+import { ROUNDING_OPTIONS } from '../../data/initialCatalog';
 import { estimateStorageUsageKB, validateBackupData } from '../../utils/storage';
 import { getTodayISO } from '../../utils/calculations';
 import { exportJsonBackupFile, isNativeAndroid } from '../../utils/updater';
@@ -181,6 +183,64 @@ export default function AjustesTab({
               {checkingUpdate ? 'Buscando actualizaciones...' : 'Buscar actualizaciones'}
             </button>
           )}
+        </div>
+      </section>
+
+      {/* Redondeo automático de precios */}
+      <section className="rounded-2xl border border-rose-100 bg-white p-4 shadow-card dark:border-noche-border dark:bg-noche-card">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300">
+            <Calculator className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-tinta dark:text-gray-100">Redondeo de precios</h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              Se aplica automáticamente al Precio de Venta Total de tus recetas
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3 space-y-2">
+          {ROUNDING_OPTIONS.map((opt) => {
+            const active = (ajustes.redondeoPrecios || 'nearest_100') === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  onUpdateAjustes({ redondeoPrecios: opt.id });
+                  showToast(`Redondeo: ${opt.label}`);
+                }}
+                className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition active:scale-[0.99] ${
+                  active
+                    ? 'border-rosa-400 bg-rosa-50/80 dark:border-rosa-400/70 dark:bg-rosa-500/20'
+                    : 'border-rose-100 bg-crema hover:border-rosa-200 dark:border-noche-border dark:bg-noche-bg'
+                }`}
+              >
+                <div className="min-w-0">
+                  <p
+                    className={`text-xs font-bold ${
+                      active ? 'text-rosa-600 dark:text-rosa-300' : 'text-tinta dark:text-gray-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                    {opt.description}
+                  </p>
+                </div>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                    active
+                      ? 'border-rosa-500 bg-rosa-500 text-white'
+                      : 'border-gray-300 dark:border-gray-600'
+                  }`}
+                >
+                  {active && <span className="h-2 w-2 rounded-full bg-white" />}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
