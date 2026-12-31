@@ -43,7 +43,10 @@ export function loadDatabase() {
           if (estado === 'En preparación') {
             estado = sena > 0 ? 'Señado' : 'Pendiente';
           }
-          return { ...p, estado, sena };
+          const canal = p.canal === 'Feria' ? 'Feria' : 'Encargo';
+          const costoPuesto = Math.max(0, Number(p.costoPuesto) || 0);
+          const medioPago = typeof p.medioPago === 'string' ? p.medioPago : '';
+          return { ...p, estado, sena, canal, costoPuesto, medioPago };
         })
       : [];
     return {

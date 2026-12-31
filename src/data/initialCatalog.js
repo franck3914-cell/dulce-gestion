@@ -83,6 +83,17 @@ export const ORDER_STATUSES = [
   { id: 'Entregado', label: 'Entregado', color: 'violet' }
 ];
 
+export const SALE_CHANNELS = [
+  { id: 'Encargo', label: 'Encargo' },
+  { id: 'Feria', label: 'Feria' }
+];
+
+export const PAYMENT_METHODS = [
+  { id: 'Efectivo', label: 'Efectivo' },
+  { id: 'Transferencia / MP', label: 'Transferencia / MP' },
+  { id: 'Mixto', label: 'Mixto' }
+];
+
 export const ROUNDING_OPTIONS = [
   {
     id: 'nearest_100',

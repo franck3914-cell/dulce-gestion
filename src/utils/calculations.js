@@ -253,20 +253,25 @@ export function calculateOrderTotals(order) {
   }
 
   const envio = Math.max(0, Number(order.envio) || 0);
+  const costoPuesto = Math.max(0, Number(order.costoPuesto) || 0);
   const total = subtotalProductos + envio;
   const sena = Math.max(0, Number(order.sena) || 0);
   const saldoPendiente = order.estado === 'Pagado' ? 0 : Math.max(0, total - sena);
+  const gananciaNetaBruta = gananciaNeta;
+  const gananciaNetaReal = gananciaNeta - costoPuesto;
 
   return {
     subtotalProductos,
     envio,
+    costoPuesto,
     total,
     sena,
     saldoPendiente,
     reposicion,
     servicios,
     manoDeObra,
-    gananciaNeta
+    gananciaNetaBruta,
+    gananciaNeta: gananciaNetaReal
   };
 }
 
@@ -324,11 +329,13 @@ export function isDateInPeriod(isoDate, period) {
  */
 export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Sweet Memories') {
   const totals = calculateOrderTotals(order);
+  const isFeria = order.canal === 'Feria';
   const lines = [
     `🧁 *${nombreEmprendimiento}*`,
-    `📋 *Detalle del pedido*`,
-    order.cliente ? `👤 Cliente: *${order.cliente}*` : null,
+    isFeria ? `🎪 *Resumen de Venta en Feria*` : `📋 *Detalle del pedido*`,
+    order.cliente ? (isFeria ? `📍 Feria: *${order.cliente}*` : `👤 Cliente: *${order.cliente}*`) : null,
     order.fecha ? `📅 Fecha: ${formatDateAR(order.fecha)}` : null,
+    order.medioPago ? `💳 Medio de pago: ${order.medioPago}` : null,
     '',
     '*Productos:*'
   ].filter((l) => l !== null);
@@ -343,9 +350,14 @@ export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Sweet Memo
   }
 
   lines.push('');
-  lines.push(`💰 *Total del pedido: ${formatARS(totals.total)}*`);
+  lines.push(`💰 *Total: ${formatARS(totals.total)}*`);
 
-  if (order.estado === 'Pagado') {
+  if (isFeria) {
+    if (totals.costoPuesto > 0) {
+      lines.push(`🏷️ Costo del puesto / gastos: -${formatARS(totals.costoPuesto)}`);
+    }
+    lines.push(`✨ Ganancia neta real: ${formatARS(totals.gananciaNeta)}`);
+  } else if (order.estado === 'Pagado') {
     if (totals.sena > 0) {
       lines.push(`💵 Seña abonada: ${formatARS(totals.sena)}`);
     }
@@ -361,8 +373,10 @@ export function formatOrderForWhatsApp(order, nombreEmprendimiento = 'Sweet Memo
     lines.push(`📝 Notas: ${order.notas.trim()}`);
   }
 
-  lines.push('');
-  lines.push('¡Muchas gracias por tu pedido! 🌷');
+  if (!isFeria) {
+    lines.push('');
+    lines.push('¡Muchas gracias por tu pedido! 🌷');
+  }
 
   return lines.join('\n');
 }

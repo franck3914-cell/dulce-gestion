@@ -14,12 +14,16 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
-  Wallet
+  Wallet,
+  Store,
+  CreditCard,
+  Banknote,
+  Receipt
 } from 'lucide-react';
 import ModalSheet from '../ui/ModalSheet';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import EmptyState from '../ui/EmptyState';
-import { ORDER_STATUSES } from '../../data/initialCatalog';
+import { ORDER_STATUSES, PAYMENT_METHODS } from '../../data/initialCatalog';
 import {
   calculateOrderTotals,
   calculateRecipeCost,
@@ -37,6 +41,12 @@ const PERIODS = [
   { id: 'semana', label: 'Esta semana' },
   { id: 'mes', label: 'Este mes' },
   { id: 'todo', label: 'Todo' }
+];
+
+const CHANNEL_FILTERS = [
+  { id: 'Todos', label: 'Todos' },
+  { id: 'Encargo', label: 'Encargos' },
+  { id: 'Feria', label: 'Feria' }
 ];
 
 const STATUS_BADGE_STYLES = {
@@ -58,6 +68,7 @@ export default function PedidosTab({
   showToast
 }) {
   const [period, setPeriod] = useState('mes');
+  const [channelFilter, setChannelFilter] = useState('Todos');
   const [statusFilter, setStatusFilter] = useState('Todos');
   const [expandedBreakdown, setExpandedBreakdown] = useState({});
 
@@ -88,14 +99,30 @@ export default function PedidosTab({
     }));
   }, [recetas, insumosMap, roundingMode]);
 
-  // Pedidos dentro del período elegido
+  // Pedidos y ventas dentro del período elegido
   const periodOrders = useMemo(() => {
     return pedidos
       .filter((p) => isDateInPeriod(p.fecha, period))
       .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.createdAt || 0) - (a.createdAt || 0));
   }, [pedidos, period]);
 
-  // Resumen financiero del período incluyendo Saldos por cobrar ($)
+  const channelCounts = useMemo(() => {
+    let encargo = 0;
+    let feria = 0;
+    for (const o of periodOrders) {
+      if (o.canal === 'Feria') feria += 1;
+      else encargo += 1;
+    }
+    return { Todos: periodOrders.length, Encargo: encargo, Feria: feria };
+  }, [periodOrders]);
+
+  // Pedidos filtrados por período + canal (Encargo / Feria / Todos)
+  const channelOrders = useMemo(() => {
+    if (channelFilter === 'Todos') return periodOrders;
+    return periodOrders.filter((o) => (o.canal || 'Encargo') === channelFilter);
+  }, [periodOrders, channelFilter]);
+
+  // Resumen financiero del período y canal seleccionado
   const summary = useMemo(() => {
     const acc = {
       totalVendido: 0,
@@ -105,11 +132,14 @@ export default function PedidosTab({
       manoDeObra: 0,
       gananciaNeta: 0,
       envios: 0,
-      count: periodOrders.length,
+      costosPuesto: 0,
+      totalEfectivo: 0,
+      totalTransferencia: 0,
+      count: channelOrders.length,
       pagados: 0,
       senados: 0
     };
-    for (const order of periodOrders) {
+    for (const order of channelOrders) {
       const t = calculateOrderTotals(order);
       acc.totalVendido += t.total;
       acc.reposicion += t.reposicion;
@@ -117,38 +147,45 @@ export default function PedidosTab({
       acc.manoDeObra += t.manoDeObra;
       acc.gananciaNeta += t.gananciaNeta;
       acc.envios += t.envio;
+      acc.costosPuesto += t.costoPuesto;
       if (order.estado === 'Pagado') acc.pagados += 1;
       if (order.estado === 'Señado') acc.senados += 1;
       if (order.estado === 'Pendiente' || order.estado === 'Señado') {
         acc.saldosPorCobrar += t.saldoPendiente;
       }
+      if (order.medioPago === 'Efectivo') acc.totalEfectivo += t.total;
+      else if (order.medioPago === 'Transferencia / MP') acc.totalTransferencia += t.total;
     }
     return acc;
-  }, [periodOrders]);
+  }, [channelOrders]);
 
   const statusCounts = useMemo(() => {
-    const map = { Todos: periodOrders.length };
+    const map = { Todos: channelOrders.length };
     for (const st of ORDER_STATUSES) map[st.id] = 0;
-    for (const order of periodOrders) {
+    for (const order of channelOrders) {
       if (map[order.estado] !== undefined) map[order.estado] += 1;
     }
     return map;
-  }, [periodOrders]);
+  }, [channelOrders]);
 
   const visibleOrders = useMemo(() => {
-    if (statusFilter === 'Todos') return periodOrders;
-    return periodOrders.filter((o) => o.estado === statusFilter);
-  }, [periodOrders, statusFilter]);
+    if (statusFilter === 'Todos') return channelOrders;
+    return channelOrders.filter((o) => o.estado === statusFilter);
+  }, [channelOrders, statusFilter]);
 
-  const openCreateModal = () => {
+  const openCreateModal = (canal = 'Encargo') => {
+    const isFeria = canal === 'Feria';
     setForm({
       id: null,
+      canal,
       fecha: getTodayISO(),
       cliente: '',
       notas: '',
-      estado: 'Pendiente',
+      estado: isFeria ? 'Pagado' : 'Pendiente',
+      medioPago: isFeria ? 'Efectivo' : '',
       sena: '',
       envio: '',
+      costoPuesto: '',
       items: [],
       createdAt: Date.now()
     });
@@ -161,14 +198,36 @@ export default function PedidosTab({
   const openEditModal = (order) => {
     setForm({
       ...order,
+      canal: order.canal === 'Feria' ? 'Feria' : 'Encargo',
+      medioPago: order.medioPago || '',
       sena: order.sena ? String(order.sena) : '',
       envio: order.envio ? String(order.envio) : '',
+      costoPuesto: order.costoPuesto ? String(order.costoPuesto) : '',
       items: (order.items || []).map((it) => ({ ...it }))
     });
     setRecipeSearch('');
     setShowManualForm(false);
     setManualDraft({ nombre: '', cantidad: '1', precioUnitario: '', costoInsumosUnitario: '' });
     setModalOpen(true);
+  };
+
+  const switchFormChannel = (nextCanal) => {
+    setForm((prev) => {
+      if (!prev || prev.canal === nextCanal) return prev;
+      if (nextCanal === 'Feria') {
+        return {
+          ...prev,
+          canal: 'Feria',
+          estado: 'Pagado',
+          medioPago: prev.medioPago || 'Efectivo'
+        };
+      }
+      return {
+        ...prev,
+        canal: 'Encargo',
+        estado: prev.estado === 'Pagado' && !prev.id ? 'Pendiente' : prev.estado
+      };
+    });
   };
 
   const addRecipeToOrder = (recipe, calc, mode = 'total') => {
@@ -216,6 +275,27 @@ export default function PedidosTab({
         ]
       };
     });
+  };
+
+  const decrementRecipeInOrder = (recipeId, mode = 'total') => {
+    setForm((prev) => ({
+      ...prev,
+      items: prev.items
+        .map((it) =>
+          it.tipo === 'receta' && it.recetaId === recipeId && it.modo === mode
+            ? { ...it, cantidad: (Number(it.cantidad) || 0) - 1 }
+            : it
+        )
+        .filter((it) => it.cantidad > 0)
+    }));
+  };
+
+  const getRecipeQtyInForm = (recipeId, mode = 'total') => {
+    if (!form) return 0;
+    const found = form.items.find(
+      (it) => it.tipo === 'receta' && it.recetaId === recipeId && it.modo === mode
+    );
+    return found ? Number(found.cantidad) || 0 : 0;
   };
 
   const addManualItemToOrder = () => {
@@ -278,44 +358,59 @@ export default function PedidosTab({
     return calculateOrderTotals({
       ...form,
       sena: Number(form.sena) || 0,
-      envio: Number(form.envio) || 0
+      envio: Number(form.envio) || 0,
+      costoPuesto: Number(form.costoPuesto) || 0
     });
   }, [form]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form) return;
-    if (!form.cliente.trim()) {
+    const isFeria = form.canal === 'Feria';
+    const clienteFinal = form.cliente.trim() || (isFeria ? 'Venta en Feria' : '');
+
+    if (!clienteFinal) {
       showToast('Ingresá el nombre del cliente', 'error');
       return;
     }
     if (!form.items || form.items.length === 0) {
-      showToast('Agregá al menos un producto o ítem manual al pedido', 'error');
+      showToast('Agregá al menos un producto o ítem manual', 'error');
       return;
     }
 
     const orderToSave = {
-      id: form.id || generateId('ped'),
+      id: form.id || generateId(isFeria ? 'fer' : 'ped'),
+      canal: isFeria ? 'Feria' : 'Encargo',
       fecha: form.fecha || getTodayISO(),
-      cliente: form.cliente.trim(),
+      cliente: clienteFinal,
       notas: (form.notas || '').trim(),
-      estado: form.estado || 'Pendiente',
-      sena: Math.max(0, Number(form.sena) || 0),
-      envio: Math.max(0, Number(form.envio) || 0),
+      estado: isFeria ? 'Pagado' : form.estado || 'Pendiente',
+      medioPago: form.medioPago || '',
+      sena: isFeria ? 0 : Math.max(0, Number(form.sena) || 0),
+      envio: isFeria ? 0 : Math.max(0, Number(form.envio) || 0),
+      costoPuesto: isFeria ? Math.max(0, Number(form.costoPuesto) || 0) : 0,
       items: form.items,
       createdAt: form.createdAt || Date.now()
     };
 
     onSavePedido(orderToSave);
     setModalOpen(false);
-    showToast(form.id ? 'Pedido actualizado' : 'Pedido registrado');
+    showToast(
+      form.id
+        ? isFeria
+          ? 'Venta de feria actualizada'
+          : 'Pedido actualizado'
+        : isFeria
+        ? 'Venta en feria registrada'
+        : 'Pedido registrado'
+    );
   };
 
   const handleCopyWhatsApp = async (order) => {
     const text = formatOrderForWhatsApp(order, ajustes.nombreEmprendimiento);
     try {
       await navigator.clipboard.writeText(text);
-      showToast('Detalle copiado para WhatsApp');
+      showToast(order.canal === 'Feria' ? 'Resumen de feria copiado' : 'Detalle copiado para WhatsApp');
     } catch {
       showToast('No se pudo copiar al portapapeles', 'error');
     }
@@ -336,22 +431,34 @@ export default function PedidosTab({
     setExpandedBreakdown((prev) => ({ ...prev, [orderId]: prev[orderId] === false ? true : false }));
   };
 
+  const isFormFeria = form?.canal === 'Feria';
+
   return (
     <div className="space-y-4">
-      {/* Header */}
+      {/* Header con accesos rápidos: + Feria y + Pedido */}
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-xl font-bold text-tinta">Pedidos y Ventas</h1>
-          <p className="text-xs text-gray-500">Tu cuaderno digital, señas y caja separada</p>
+          <p className="text-xs text-gray-500">Encargos, ferias y caja separada</p>
         </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-rosa-400 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rosa-500 active:scale-95"
-        >
-          <Plus className="h-4 w-4" />
-          Pedido
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => openCreateModal('Feria')}
+            className="inline-flex items-center gap-1 rounded-xl bg-[#5B2E7A] px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:opacity-90 active:scale-95"
+          >
+            <Store className="h-3.5 w-3.5" />
+            Feria
+          </button>
+          <button
+            type="button"
+            onClick={() => openCreateModal('Encargo')}
+            className="inline-flex items-center gap-1 rounded-xl bg-rosa-400 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-rosa-500 active:scale-95"
+          >
+            <Plus className="h-4 w-4" />
+            Pedido
+          </button>
+        </div>
       </div>
 
       {/* Selector de Período */}
@@ -373,12 +480,51 @@ export default function PedidosTab({
         })}
       </div>
 
+      {/* Filtro de Canal: Todos / Encargos / Feria */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-rose-100 bg-white p-1 shadow-card">
+        {CHANNEL_FILTERS.map((ch) => {
+          const active = channelFilter === ch.id;
+          return (
+            <button
+              key={ch.id}
+              type="button"
+              onClick={() => {
+                setChannelFilter(ch.id);
+                if (ch.id === 'Feria') setStatusFilter('Todos');
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+                active
+                  ? ch.id === 'Feria'
+                    ? 'bg-[#5B2E7A] text-white shadow-sm'
+                    : 'bg-rosa-100 text-rosa-600'
+                  : 'text-gray-500 hover:text-tinta'
+              }`}
+            >
+              {ch.id === 'Feria' && <Store className="h-3.5 w-3.5" />}
+              <span>{ch.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                  active
+                    ? ch.id === 'Feria'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white text-rosa-600'
+                    : 'bg-gray-100 text-gray-500'
+                }`}
+              >
+                {channelCounts[ch.id] ?? 0}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Tarjeta Resumen / Caja del período */}
       <div className="rounded-2xl border border-rosa-200/80 bg-gradient-to-br from-white via-rosa-50/40 to-amber-50/30 p-4 shadow-soft">
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-rosa-600">
-              Total vendido ({PERIODS.find((p) => p.id === period)?.label})
+              Total vendido · {channelFilter === 'Todos' ? 'Todo' : channelFilter === 'Feria' ? 'Feria' : 'Encargos'} (
+              {PERIODS.find((p) => p.id === period)?.label})
             </p>
             <div className="mt-0.5 text-3xl font-extrabold tracking-tight tabular-nums text-tinta">
               {formatARS(summary.totalVendido)}
@@ -386,9 +532,9 @@ export default function PedidosTab({
           </div>
           <div className="text-right">
             <span className="inline-flex items-center rounded-full bg-rosa-100 px-2.5 py-1 text-xs font-bold text-rosa-600">
-              {summary.count} {summary.count === 1 ? 'pedido' : 'pedidos'}
+              {summary.count} {summary.count === 1 ? 'venta' : 'ventas'}
             </span>
-            {summary.count > 0 && (
+            {summary.count > 0 && channelFilter !== 'Feria' && (
               <p className="mt-1 text-[11px] font-medium text-emerald-700">
                 {summary.pagados} pag. · {summary.senados} señ.
               </p>
@@ -396,19 +542,41 @@ export default function PedidosTab({
           </div>
         </div>
 
-        {/* Indicador de Saldos por cobrar ($) */}
-        <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2">
-          <div className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-amber-600" />
-            <div>
-              <p className="text-[11px] font-bold text-amber-800">Saldos por cobrar</p>
-              <p className="text-[10px] text-amber-700">Pedidos pendientes y señados</p>
+        {/* Saldos por cobrar (en Todos o Encargos) */}
+        {channelFilter !== 'Feria' && (
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-amber-600" />
+              <div>
+                <p className="text-[11px] font-bold text-amber-800">Saldos por cobrar</p>
+                <p className="text-[10px] text-amber-700">Pedidos pendientes y señados</p>
+              </div>
+            </div>
+            <span className="text-base font-extrabold tabular-nums text-amber-800">
+              {formatARS(summary.saldosPorCobrar)}
+            </span>
+          </div>
+        )}
+
+        {/* Resumen Efectivo vs Transferencia (si hay registros con medio de pago) */}
+        {(summary.totalEfectivo > 0 || summary.totalTransferencia > 0) && (
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+            <div className="flex items-center justify-between rounded-xl border border-emerald-100 bg-white/80 px-2.5 py-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500">
+                <Banknote className="h-3.5 w-3.5 text-emerald-500" />
+                Efectivo
+              </span>
+              <strong className="tabular-nums text-tinta">{formatARS(summary.totalEfectivo)}</strong>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-sky-100 bg-white/80 px-2.5 py-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500">
+                <CreditCard className="h-3.5 w-3.5 text-sky-500" />
+                Transf./MP
+              </span>
+              <strong className="tabular-nums text-tinta">{formatARS(summary.totalTransferencia)}</strong>
             </div>
           </div>
-          <span className="text-base font-extrabold tabular-nums text-amber-800">
-            {formatARS(summary.saldosPorCobrar)}
-          </span>
-        </div>
+        )}
 
         {/* Separación de dinero en 4 cajas */}
         <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -432,99 +600,147 @@ export default function PedidosTab({
           </div>
           <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-2.5">
             <p className="text-[11px] font-semibold text-emerald-700">4. Ganancia Neta</p>
-            <p className="mt-0.5 text-base font-extrabold tabular-nums text-emerald-700">
+            <p
+              className={`mt-0.5 text-base font-extrabold tabular-nums ${
+                summary.gananciaNeta < 0 ? 'text-rose-600' : 'text-emerald-700'
+              }`}
+            >
               {formatARS(summary.gananciaNeta)}
             </p>
           </div>
         </div>
 
-        {summary.envios > 0 && (
-          <p className="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium text-gray-500">
-            <Truck className="h-3.5 w-3.5 text-rosa-400" />
-            Incluye {formatARS(summary.envios)} en costos de envío.
-          </p>
+        {(summary.envios > 0 || summary.costosPuesto > 0) && (
+          <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-gray-500">
+            {summary.envios > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <Truck className="h-3.5 w-3.5 text-rosa-400" />
+                Envíos: {formatARS(summary.envios)}
+              </span>
+            )}
+            {summary.costosPuesto > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <Receipt className="h-3.5 w-3.5 text-violet-500" />
+                Gastos de feria descontados: {formatARS(summary.costosPuesto)}
+              </span>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Filtros rápidos de estado */}
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-        {['Todos', ...ORDER_STATUSES.map((s) => s.id)].map((st) => {
-          const active = statusFilter === st;
-          return (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? 'bg-tinta text-white shadow-sm'
-                  : 'border border-rose-100 bg-white text-gray-600 hover:border-rosa-200'
-              }`}
-            >
-              <span>{st}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                  active ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+      {/* Filtros rápidos de estado (ocultos solo cuando el usuario está viendo únicamente Feria) */}
+      {channelFilter !== 'Feria' && (
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+          {['Todos', ...ORDER_STATUSES.map((s) => s.id)].map((st) => {
+            const active = statusFilter === st;
+            return (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-tinta text-white shadow-sm'
+                    : 'border border-rose-100 bg-white text-gray-600 hover:border-rosa-200'
                 }`}
               >
-                {statusCounts[st] ?? 0}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <span>{st}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                    active ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                  }`}
+                >
+                  {statusCounts[st] ?? 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {/* Lista de pedidos */}
+      {/* Lista de pedidos y ventas de feria */}
       {visibleOrders.length === 0 ? (
         <EmptyState
-          icon={ShoppingBag}
-          title={pedidos.length === 0 ? 'Anotá tu primer pedido' : 'Sin pedidos con este filtro'}
-          description={
-            pedidos.length === 0
-              ? 'Reemplazá el cuaderno: controlá señas, saldos pendientes y separación automática de ganancias.'
-              : 'Probá cambiar el período o el estado seleccionado.'
+          icon={channelFilter === 'Feria' ? Store : ShoppingBag}
+          title={
+            channelFilter === 'Feria'
+              ? 'Registrá tu primera venta de feria'
+              : pedidos.length === 0
+              ? 'Anotá tu primer pedido o feria'
+              : 'Sin ventas con este filtro'
           }
-          actionLabel="Nuevo pedido"
-          onAction={openCreateModal}
+          description={
+            channelFilter === 'Feria'
+              ? 'Tocá + / - en los productos vendidos, elegí Efectivo o Transferencia y descontá el costo del puesto para ver tu ganancia real.'
+              : 'Registrá encargos con seña o ventas rápidas de feria con separación automática de ganancias.'
+          }
+          actionLabel={channelFilter === 'Feria' ? 'Registrar feria' : 'Nuevo pedido'}
+          onAction={() => openCreateModal(channelFilter === 'Feria' ? 'Feria' : 'Encargo')}
         />
       ) : (
         <div className="space-y-3">
           {visibleOrders.map((order) => {
             const totals = calculateOrderTotals(order);
+            const isFeria = order.canal === 'Feria';
             const isExpanded = expandedBreakdown[order.id] !== false;
 
             return (
               <div
                 key={order.id}
-                className="rounded-2xl border border-rose-100/90 bg-white p-4 shadow-card"
+                className={`rounded-2xl border bg-white p-4 shadow-card ${
+                  isFeria ? 'border-violet-200/80' : 'border-rose-100/90'
+                }`}
               >
-                {/* Top row: cliente, fecha, estado */}
+                {/* Top row: canal + cliente/feria + fecha + estado */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="truncate text-base font-extrabold text-tinta">{order.cliente}</h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isFeria ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#5B2E7A] px-2 py-0.5 text-[10px] font-bold text-white">
+                          <Store className="h-3 w-3" />
+                          Feria
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-rosa-100 px-2 py-0.5 text-[10px] font-bold text-rosa-600">
+                          Encargo
+                        </span>
+                      )}
+                      {order.medioPago && (
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600">
+                          {order.medioPago}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1 truncate text-base font-extrabold text-tinta">{order.cliente}</h3>
                     <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-gray-500">
                       <Calendar className="h-3.5 w-3.5 text-rosa-400" />
                       {formatDateAR(order.fecha)}
                     </p>
                   </div>
 
-                  <select
-                    value={order.estado}
-                    onChange={(e) => {
-                      onUpdateOrderStatus(order.id, e.target.value);
-                      showToast(`Estado: ${e.target.value}`);
-                    }}
-                    aria-label="Cambiar estado del pedido"
-                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-bold outline-none ${
-                      STATUS_BADGE_STYLES[order.estado] || 'border-gray-200 bg-gray-100 text-gray-700'
-                    }`}
-                  >
-                    {ORDER_STATUSES.map((st) => (
-                      <option key={st.id} value={st.id} className="bg-white text-tinta">
-                        {st.label}
-                      </option>
-                    ))}
-                  </select>
+                  {isFeria ? (
+                    <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                      Pagado
+                    </span>
+                  ) : (
+                    <select
+                      value={order.estado}
+                      onChange={(e) => {
+                        onUpdateOrderStatus(order.id, e.target.value);
+                        showToast(`Estado: ${e.target.value}`);
+                      }}
+                      aria-label="Cambiar estado del pedido"
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-bold outline-none ${
+                        STATUS_BADGE_STYLES[order.estado] || 'border-gray-200 bg-gray-100 text-gray-700'
+                      }`}
+                    >
+                      {ORDER_STATUSES.map((st) => (
+                        <option key={st.id} value={st.id} className="bg-white text-tinta">
+                          {st.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 {/* Items */}
@@ -547,6 +763,14 @@ export default function PedidosTab({
                       <span className="font-semibold tabular-nums">{formatARS(totals.envio)}</span>
                     </div>
                   )}
+                  {totals.costoPuesto > 0 && (
+                    <div className="flex items-center justify-between gap-2 text-xs text-violet-700">
+                      <span className="inline-flex items-center gap-1">
+                        <Receipt className="h-3.5 w-3.5" /> Costo puesto / gastos feria
+                      </span>
+                      <span className="font-bold tabular-nums">-{formatARS(totals.costoPuesto)}</span>
+                    </div>
+                  )}
                 </div>
 
                 {order.notas && (
@@ -555,37 +779,60 @@ export default function PedidosTab({
                   </p>
                 )}
 
-                {/* Resumen de cobro: Total, Seña abonada y Resta pagar / Saldo pendiente */}
-                <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-rose-100 bg-crema-soft p-2.5 text-center">
-                  <div>
-                    <p className="text-[10px] font-semibold text-gray-500">Total</p>
-                    <p className="mt-0.5 text-xs font-extrabold tabular-nums text-tinta">
-                      {formatARS(totals.total)}
-                    </p>
+                {/* Resumen de cobro: para Feria muestra Total + Ganancia real; para Encargo muestra Total, Seña y Resta pagar */}
+                {isFeria ? (
+                  <div className="mt-3 flex items-center justify-between rounded-xl border border-violet-100 bg-crema-soft px-3 py-2.5">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-gray-500">Total vendido</p>
+                      <p className="text-base font-extrabold tabular-nums text-tinta">
+                        {formatARS(totals.total)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] font-semibold uppercase text-emerald-700">
+                        Ganancia neta real
+                      </p>
+                      <p
+                        className={`text-base font-extrabold tabular-nums ${
+                          totals.gananciaNeta < 0 ? 'text-rose-600' : 'text-emerald-700'
+                        }`}
+                      >
+                        {formatARS(totals.gananciaNeta)}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-sky-700">Seña abonada</p>
-                    <p className="mt-0.5 text-xs font-extrabold tabular-nums text-sky-800">
-                      {formatARS(totals.sena)}
-                    </p>
+                ) : (
+                  <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-rose-100 bg-crema-soft p-2.5 text-center">
+                    <div>
+                      <p className="text-[10px] font-semibold text-gray-500">Total</p>
+                      <p className="mt-0.5 text-xs font-extrabold tabular-nums text-tinta">
+                        {formatARS(totals.total)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold text-sky-700">Seña abonada</p>
+                      <p className="mt-0.5 text-xs font-extrabold tabular-nums text-sky-800">
+                        {formatARS(totals.sena)}
+                      </p>
+                    </div>
+                    <div>
+                      <p
+                        className={`text-[10px] font-semibold ${
+                          totals.saldoPendiente === 0 ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        Resta pagar
+                      </p>
+                      <p
+                        className={`mt-0.5 text-xs font-extrabold tabular-nums ${
+                          totals.saldoPendiente === 0 ? 'text-emerald-700' : 'text-amber-800'
+                        }`}
+                      >
+                        {formatARS(totals.saldoPendiente)}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p
-                      className={`text-[10px] font-semibold ${
-                        totals.saldoPendiente === 0 ? 'text-emerald-700' : 'text-amber-700'
-                      }`}
-                    >
-                      Resta pagar
-                    </p>
-                    <p
-                      className={`mt-0.5 text-xs font-extrabold tabular-nums ${
-                        totals.saldoPendiente === 0 ? 'text-emerald-700' : 'text-amber-800'
-                      }`}
-                    >
-                      {formatARS(totals.saldoPendiente)}
-                    </p>
-                  </div>
-                </div>
+                )}
 
                 {/* Toggle de desglose financiero */}
                 <div className="mt-2.5 flex items-center justify-between pt-1">
@@ -598,7 +845,7 @@ export default function PedidosTab({
                     Separación del dinero
                     {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
-                  {order.estado === 'Pagado' && (
+                  {order.estado === 'Pagado' && !isFeria && (
                     <span className="text-[11px] font-bold text-emerald-700">Saldado ✓</span>
                   )}
                 </div>
@@ -626,7 +873,11 @@ export default function PedidosTab({
                     </div>
                     <div className="flex items-center justify-between rounded-lg bg-emerald-50/80 px-2.5 py-1.5">
                       <span className="text-emerald-700">Ganancia</span>
-                      <span className="font-bold tabular-nums text-emerald-700">
+                      <span
+                        className={`font-bold tabular-nums ${
+                          totals.gananciaNeta < 0 ? 'text-rose-600' : 'text-emerald-700'
+                        }`}
+                      >
                         {formatARS(totals.gananciaNeta)}
                       </span>
                     </div>
@@ -642,7 +893,7 @@ export default function PedidosTab({
                       className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 active:scale-95"
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      Copiar WhatsApp
+                      {isFeria ? 'Copiar resumen' : 'Copiar WhatsApp'}
                     </button>
                     <button
                       type="button"
@@ -659,7 +910,7 @@ export default function PedidosTab({
                     <button
                       type="button"
                       onClick={() => openEditModal(order)}
-                      aria-label="Editar pedido"
+                      aria-label="Editar"
                       className="flex h-8 w-8 items-center justify-center rounded-xl bg-rosa-50 text-rosa-500 transition hover:bg-rosa-100"
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -667,7 +918,7 @@ export default function PedidosTab({
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(order)}
-                      aria-label="Eliminar pedido"
+                      aria-label="Eliminar"
                       className="flex h-8 w-8 items-center justify-center rounded-xl bg-gray-50 text-gray-400 transition hover:bg-rose-50 hover:text-rose-500"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -680,12 +931,24 @@ export default function PedidosTab({
         </div>
       )}
 
-      {/* Modal Nuevo / Editar Pedido */}
+      {/* Modal Nuevo / Editar Pedido o Venta de Feria */}
       <ModalSheet
         open={modalOpen && Boolean(form)}
         onClose={() => setModalOpen(false)}
-        title={form?.id ? 'Editar pedido' : 'Nuevo pedido'}
-        subtitle="Se guarda una foto financiera del precio actual de tus recetas"
+        title={
+          isFormFeria
+            ? form?.id
+              ? 'Editar venta de feria'
+              : 'Venta / Jornada de Feria'
+            : form?.id
+            ? 'Editar pedido'
+            : 'Nuevo pedido por encargo'
+        }
+        subtitle={
+          isFormFeria
+            ? 'Tocá + / - en los productos vendidos y descontá el costo del puesto'
+            : 'Se guarda una foto financiera del precio actual de tus recetas'
+        }
         footer={
           <div className="flex gap-2.5">
             <button
@@ -698,34 +961,64 @@ export default function PedidosTab({
             <button
               type="submit"
               form="pedido-form"
-              className="flex-[1.6] rounded-xl bg-rosa-400 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-rosa-500 active:scale-[0.98]"
+              className={`flex-[1.6] rounded-xl py-3 text-sm font-bold text-white shadow-sm transition active:scale-[0.98] ${
+                isFormFeria ? 'bg-[#5B2E7A] hover:opacity-95' : 'bg-rosa-400 hover:bg-rosa-500'
+              }`}
             >
-              {form?.id ? 'Guardar pedido' : 'Registrar pedido'}
+              {form?.id
+                ? 'Guardar cambios'
+                : isFormFeria
+                ? 'Guardar venta de feria'
+                : 'Registrar pedido'}
             </button>
           </div>
         }
       >
         {form && liveOrderTotals && (
           <form id="pedido-form" onSubmit={handleSubmit} className="space-y-4">
-            {/* Cliente y fecha */}
+            {/* Selector de Canal: Encargo vs Feria */}
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-rose-100 bg-crema-soft p-1">
+              <button
+                type="button"
+                onClick={() => switchFormChannel('Encargo')}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+                  !isFormFeria ? 'bg-rosa-400 text-white shadow-sm' : 'text-gray-500'
+                }`}
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                Pedido por encargo
+              </button>
+              <button
+                type="button"
+                onClick={() => switchFormChannel('Feria')}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+                  isFormFeria ? 'bg-[#5B2E7A] text-white shadow-sm' : 'text-gray-500'
+                }`}
+              >
+                <Store className="h-3.5 w-3.5" />
+                Venta en Feria
+              </button>
+            </div>
+
+            {/* Cliente / Nombre de Feria y Fecha */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                  Cliente
+                  {isFormFeria ? 'Nombre de la feria (opcional)' : 'Cliente'}
                 </label>
                 <input
                   type="text"
-                  required
+                  required={!isFormFeria}
                   value={form.cliente}
                   onChange={(e) => setForm((f) => ({ ...f, cliente: e.target.value }))}
-                  placeholder="Ej: María López"
+                  placeholder={isFormFeria ? 'Ej: Feria Plaza Belgrano' : 'Ej: María López'}
                   className="w-full rounded-xl border border-rose-100 bg-white px-3.5 py-2.5 text-sm font-semibold text-tinta outline-none focus:border-rosa-400 focus:ring-2 focus:ring-rosa-100"
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                  Fecha pedido / entrega
+                  {isFormFeria ? 'Fecha de la feria' : 'Fecha pedido / entrega'}
                 </label>
                 <input
                   type="date"
@@ -737,34 +1030,67 @@ export default function PedidosTab({
               </div>
             </div>
 
-            {/* Estado */}
+            {/* Medio de pago (Efectivo / Transferencia - MP / Mixto) */}
             <div>
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                Estado del pedido
+                Medio de pago {isFormFeria ? '' : '(opcional)'}
               </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {ORDER_STATUSES.map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, estado: st.id }))}
-                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                      form.estado === st.id
-                        ? STATUS_BADGE_STYLES[st.id]
-                        : 'border-gray-200 bg-white text-gray-500'
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-3 gap-1.5">
+                {PAYMENT_METHODS.map((pm) => {
+                  const active = form.medioPago === pm.id;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          medioPago: active && !isFormFeria ? '' : pm.id
+                        }))
+                      }
+                      className={`rounded-xl border px-2 py-2 text-xs font-bold transition ${
+                        active
+                          ? 'border-emerald-400 bg-emerald-100 text-emerald-800'
+                          : 'border-gray-200 bg-white text-gray-500'
+                      }`}
+                    >
+                      {pm.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Selector de recetas */}
+            {/* Estado (solo para Encargo; en Feria siempre es Pagado) */}
+            {!isFormFeria && (
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">
+                  Estado del pedido
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ORDER_STATUSES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, estado: st.id }))}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        form.estado === st.id
+                          ? STATUS_BADGE_STYLES[st.id]
+                          : 'border-gray-200 bg-white text-gray-500'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Selector de recetas (en modo Feria usa botones táctiles grandes + / -) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold uppercase tracking-wide text-gray-500">
-                  Agregar recetas / productos
+                  {isFormFeria ? 'Productos vendidos (toque rápido + / -)' : 'Agregar recetas / productos'}
                 </label>
                 <button
                   type="button"
@@ -804,39 +1130,82 @@ export default function PedidosTab({
                       className="w-full rounded-xl bg-crema-soft py-2 pl-8 pr-3 text-xs font-medium text-tinta outline-none"
                     />
                   </div>
-                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-0.5">
-                    {filteredModalRecipes.map(({ recipe, calc }) => (
-                      <div
-                        key={recipe.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-rose-50 bg-crema/60 px-2.5 py-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-tinta">{recipe.nombre}</p>
-                          <p className="text-[11px] text-gray-500">
-                            {formatARS(calc.precioTotal)}
-                            {calc.rendimiento > 1 && ` (${formatARS(calc.precioUnitario)} c/u)`}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 gap-1">
-                          <button
-                            type="button"
-                            onClick={() => addRecipeToOrder(recipe, calc, 'total')}
-                            className="rounded-lg bg-rosa-400 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rosa-500 active:scale-95"
-                          >
-                            + {calc.rendimiento > 1 ? 'Receta' : 'Agregar'}
-                          </button>
-                          {calc.rendimiento > 1 && (
+                  <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
+                    {filteredModalRecipes.map(({ recipe, calc }) => {
+                      // En Feria, si la receta rinde varias porciones, el botón rápido principal suma por unidad/porción
+                      const quickMode = isFormFeria && calc.rendimiento > 1 ? 'unidad' : 'total';
+                      const quickPrice = quickMode === 'unidad' ? calc.precioUnitario : calc.precioTotal;
+                      const qtySelected = getRecipeQtyInForm(recipe.id, quickMode);
+
+                      return isFormFeria ? (
+                        <div
+                          key={recipe.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                            qtySelected > 0
+                              ? 'border-rosa-300 bg-rosa-50/60'
+                              : 'border-rose-50 bg-crema/60'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-tinta">{recipe.nombre}</p>
+                            <p className="text-[11px] font-semibold text-rosa-600">
+                              {formatARS(quickPrice)} {quickMode === 'unidad' ? 'c/u (porción)' : ''}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => addRecipeToOrder(recipe, calc, 'unidad')}
-                              className="rounded-lg bg-rosa-100 px-2 py-1 text-[11px] font-bold text-rosa-600 transition hover:bg-rosa-200 active:scale-95"
+                              disabled={qtySelected === 0}
+                              onClick={() => decrementRecipeInOrder(recipe.id, quickMode)}
+                              className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-white text-rosa-600 transition active:scale-95 disabled:opacity-35"
                             >
-                              + 1 u.
+                              <Minus className="h-4 w-4" />
                             </button>
-                          )}
+                            <span className="w-7 text-center text-base font-extrabold tabular-nums text-tinta">
+                              {qtySelected}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => addRecipeToOrder(recipe, calc, quickMode)}
+                              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5B2E7A] text-white shadow-sm transition active:scale-95"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ) : (
+                        <div
+                          key={recipe.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-rose-50 bg-crema/60 px-2.5 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-tinta">{recipe.nombre}</p>
+                            <p className="text-[11px] text-gray-500">
+                              {formatARS(calc.precioTotal)}
+                              {calc.rendimiento > 1 && ` (${formatARS(calc.precioUnitario)} c/u)`}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => addRecipeToOrder(recipe, calc, 'total')}
+                              className="rounded-lg bg-rosa-400 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rosa-500 active:scale-95"
+                            >
+                              + {calc.rendimiento > 1 ? 'Receta' : 'Agregar'}
+                            </button>
+                            {calc.rendimiento > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => addRecipeToOrder(recipe, calc, 'unidad')}
+                                className="rounded-lg bg-rosa-100 px-2 py-1 text-[11px] font-bold text-rosa-600 transition hover:bg-rosa-200 active:scale-95"
+                              >
+                                + 1 u.
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -849,7 +1218,11 @@ export default function PedidosTab({
                     type="text"
                     value={manualDraft.nombre}
                     onChange={(e) => setManualDraft((d) => ({ ...d, nombre: e.target.value }))}
-                    placeholder="Ej: Topper personalizado, Caja especial"
+                    placeholder={
+                      isFormFeria
+                        ? 'Ej: Porción budín suelta, Promo 2x1'
+                        : 'Ej: Topper personalizado, Caja especial'
+                    }
                     className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-tinta outline-none"
                   />
                   <div className="grid grid-cols-3 gap-2">
@@ -889,17 +1262,17 @@ export default function PedidosTab({
                     onClick={addManualItemToOrder}
                     className="w-full rounded-xl bg-tinta py-2 text-xs font-bold text-white transition hover:bg-gray-800"
                   >
-                    Sumar al pedido
+                    Sumar a la venta
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Items seleccionados en el pedido */}
+            {/* Items seleccionados */}
             {form.items.length > 0 && (
               <div className="space-y-2">
                 <label className="block text-xs font-bold uppercase tracking-wide text-gray-500">
-                  Detalle del pedido ({form.items.length})
+                  {isFormFeria ? `Resumen vendido (${form.items.length})` : `Detalle del pedido (${form.items.length})`}
                 </label>
                 {form.items.map((item) => (
                   <div
@@ -946,55 +1319,15 @@ export default function PedidosTab({
               </div>
             )}
 
-            {/* Monto de Seña ($) y Costo de envío ($) */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div
-                className={`rounded-xl p-2.5 ${
-                  form.estado === 'Señado'
-                    ? 'border border-sky-200 bg-sky-50/50'
-                    : 'border border-rose-100 bg-white'
-                }`}
-              >
-                <div className="mb-1 flex items-center justify-between gap-1">
-                  <label className="text-xs font-bold uppercase tracking-wide text-sky-700">
-                    Monto de Seña ($)
-                  </label>
-                  {liveOrderTotals.total > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm((f) => ({
-                          ...f,
-                          sena: String(Math.round(liveOrderTotals.total / 2)),
-                          estado: f.estado === 'Pendiente' ? 'Señado' : f.estado
-                        }))
-                      }
-                      className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-200"
-                    >
-                      50%
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
-                    $
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={form.sena}
-                    onChange={(e) => setForm((f) => ({ ...f, sena: e.target.value }))}
-                    placeholder="0"
-                    className="w-full rounded-xl border border-sky-200 bg-white py-2 pl-7 pr-3 text-sm font-extrabold text-tinta outline-none focus:border-sky-400"
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-rose-100 bg-white p-2.5">
-                <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                  Costo de envío ($ opc.)
+            {/* Campos específicos según canal: Costo del puesto (Feria) vs Seña + Envío (Encargo) */}
+            {isFormFeria ? (
+              <div className="rounded-xl border border-violet-200/80 bg-white p-3">
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-violet-700">
+                  Costo del puesto / traslados ($ opcional)
                 </label>
+                <p className="mb-2 text-[11px] text-gray-500">
+                  Se descuenta automáticamente para mostrarte tu ganancia neta real de la feria
+                </p>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
                     $
@@ -1003,51 +1336,144 @@ export default function PedidosTab({
                     type="number"
                     min="0"
                     step="any"
-                    value={form.envio}
-                    onChange={(e) => setForm((f) => ({ ...f, envio: e.target.value }))}
-                    placeholder="0"
-                    className="w-full rounded-xl border border-rose-100 bg-white py-2 pl-7 pr-3 text-sm font-bold text-tinta outline-none focus:border-rosa-400"
+                    value={form.costoPuesto}
+                    onChange={(e) => setForm((f) => ({ ...f, costoPuesto: e.target.value }))}
+                    placeholder="Ej: 5000"
+                    className="w-full rounded-xl border border-violet-200 bg-crema py-2.5 pl-7 pr-3 text-sm font-extrabold text-tinta outline-none focus:border-violet-400"
                   />
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div
+                  className={`rounded-xl p-2.5 ${
+                    form.estado === 'Señado'
+                      ? 'border border-sky-200 bg-sky-50/50'
+                      : 'border border-rose-100 bg-white'
+                  }`}
+                >
+                  <div className="mb-1 flex items-center justify-between gap-1">
+                    <label className="text-xs font-bold uppercase tracking-wide text-sky-700">
+                      Monto de Seña ($)
+                    </label>
+                    {liveOrderTotals.total > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            sena: String(Math.round(liveOrderTotals.total / 2)),
+                            estado: f.estado === 'Pendiente' ? 'Señado' : f.estado
+                          }))
+                        }
+                        className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-200"
+                      >
+                        50%
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={form.sena}
+                      onChange={(e) => setForm((f) => ({ ...f, sena: e.target.value }))}
+                      placeholder="0"
+                      className="w-full rounded-xl border border-sky-200 bg-white py-2 pl-7 pr-3 text-sm font-extrabold text-tinta outline-none focus:border-sky-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-rose-100 bg-white p-2.5">
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
+                    Costo de envío ($ opc.)
+                  </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={form.envio}
+                      onChange={(e) => setForm((f) => ({ ...f, envio: e.target.value }))}
+                      placeholder="0"
+                      className="w-full rounded-xl border border-rose-100 bg-white py-2 pl-7 pr-3 text-sm font-bold text-tinta outline-none focus:border-rosa-400"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Notas */}
             <div>
               <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                Detalle / Notas
+                Detalle / Notas {isFormFeria ? '(opcional)' : ''}
               </label>
               <textarea
                 rows={2}
                 value={form.notas}
                 onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
-                placeholder="Ej: Relleno dulce de leche y crema, dedicatoria Feliz Cumple..."
+                placeholder={
+                  isFormFeria
+                    ? 'Ej: Se agotaron los budines a las 17 hs, llevar más la próxima...'
+                    : 'Ej: Relleno dulce de leche y crema, dedicatoria Feliz Cumple...'
+                }
                 className="w-full rounded-xl border border-rose-100 bg-white px-3.5 py-2.5 text-sm text-tinta outline-none focus:border-rosa-400"
               />
             </div>
 
-            {/* Vista previa de Total, Seña, Saldo pendiente y separación de dinero */}
+            {/* Vista previa financiera */}
             <div className="rounded-2xl border border-rosa-200 bg-gradient-to-br from-rosa-50 via-white to-amber-50/40 p-3.5">
-              <div className="grid grid-cols-3 gap-2 border-b border-rosa-200/70 pb-2.5 text-center">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-gray-500">Total</span>
-                  <div className="text-base font-extrabold tabular-nums text-tinta">
-                    {formatARS(liveOrderTotals.total)}
+              {isFormFeria ? (
+                <div className="flex items-center justify-between border-b border-rosa-200/70 pb-2.5">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-500">Total vendido</span>
+                    <div className="text-xl font-extrabold tabular-nums text-tinta">
+                      {formatARS(liveOrderTotals.total)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] font-bold uppercase text-emerald-700">
+                      Ganancia neta real
+                    </span>
+                    <div
+                      className={`text-xl font-extrabold tabular-nums ${
+                        liveOrderTotals.gananciaNeta < 0 ? 'text-rose-600' : 'text-emerald-700'
+                      }`}
+                    >
+                      {formatARS(liveOrderTotals.gananciaNeta)}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-sky-700">Seña</span>
-                  <div className="text-base font-extrabold tabular-nums text-sky-800">
-                    {formatARS(liveOrderTotals.sena)}
+              ) : (
+                <div className="grid grid-cols-3 gap-2 border-b border-rosa-200/70 pb-2.5 text-center">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-500">Total</span>
+                    <div className="text-base font-extrabold tabular-nums text-tinta">
+                      {formatARS(liveOrderTotals.total)}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-sky-700">Seña</span>
+                    <div className="text-base font-extrabold tabular-nums text-sky-800">
+                      {formatARS(liveOrderTotals.sena)}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-amber-700">Resta pagar</span>
+                    <div className="text-base font-extrabold tabular-nums text-amber-800">
+                      {formatARS(liveOrderTotals.saldoPendiente)}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-amber-700">Resta pagar</span>
-                  <div className="text-base font-extrabold tabular-nums text-amber-800">
-                    {formatARS(liveOrderTotals.saldoPendiente)}
-                  </div>
-                </div>
-              </div>
+              )}
+
               <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-xs">
                 <div className="flex justify-between rounded-lg bg-white px-2.5 py-1.5">
                   <span className="text-gray-500">Reposición</span>
@@ -1063,9 +1489,20 @@ export default function PedidosTab({
                 </div>
                 <div className="flex justify-between rounded-lg bg-emerald-50 px-2.5 py-1.5 text-emerald-700">
                   <span>Ganancia</span>
-                  <strong className="tabular-nums">{formatARS(liveOrderTotals.gananciaNeta)}</strong>
+                  <strong
+                    className={`tabular-nums ${
+                      liveOrderTotals.gananciaNeta < 0 ? 'text-rose-600' : ''
+                    }`}
+                  >
+                    {formatARS(liveOrderTotals.gananciaNeta)}
+                  </strong>
                 </div>
               </div>
+              {liveOrderTotals.costoPuesto > 0 && (
+                <p className="mt-2 text-[11px] font-semibold text-violet-700">
+                  Ya descontados {formatARS(liveOrderTotals.costoPuesto)} del costo del puesto.
+                </p>
+              )}
             </div>
           </form>
         )}
@@ -1073,10 +1510,10 @@ export default function PedidosTab({
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Eliminar pedido"
+        title={deleteTarget?.canal === 'Feria' ? 'Eliminar venta de feria' : 'Eliminar pedido'}
         message={
           deleteTarget
-            ? `¿Querés eliminar el pedido de "${deleteTarget.cliente}"? Esta acción no se puede deshacer.`
+            ? `¿Querés eliminar "${deleteTarget.cliente}"? Esta acción no se puede deshacer.`
             : ''
         }
         confirmLabel="Eliminar"
@@ -1084,7 +1521,7 @@ export default function PedidosTab({
         onConfirm={() => {
           if (deleteTarget) {
             onDeletePedido(deleteTarget.id);
-            showToast('Pedido eliminado');
+            showToast(deleteTarget.canal === 'Feria' ? 'Venta de feria eliminada' : 'Pedido eliminado');
           }
           setDeleteTarget(null);
         }}
